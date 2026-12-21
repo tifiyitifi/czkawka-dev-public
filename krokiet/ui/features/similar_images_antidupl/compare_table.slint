@@ -1,0 +1,289 @@
+import { Button, ListView } from "std-widgets.slint";
+import { ColorPalette } from "../../globals/color_palette.slint";
+import { FontSizes } from "../../globals/fonts.slint";
+import { Translations } from "../../globals/translations.slint";
+import { AntiDuplCallabler, AntiDuplPairRow, AntiDuplState } from "actions.slint";
+
+component AntiDuplHeaderText inherits Text {
+    min-width: 0px;
+    color: ColorPalette.hint_color;
+    font-size: FontSizes.small;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+component AntiDuplCellText inherits Text {
+    min-width: 0px;
+    color: ColorPalette.compare_title_color;
+    font-size: FontSizes.small;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+component AntiDuplPairLine inherits Rectangle {
+    in property <AntiDuplPairRow> pair;
+    in property <bool> selected;
+    in property <bool> vertical;
+
+    height: vertical ? 44px : 24px;
+    background: selected ? ColorPalette.list_view_item_selected_color : ColorPalette.list_view_item_color;
+
+    if vertical: VerticalLayout {
+        HorizontalLayout {
+            height: 22px;
+            padding-left: 4px;
+            padding-right: 4px;
+            spacing: 4px;
+
+            AntiDuplCellText { width: 32px; text: "" + root.pair.pair; horizontal-alignment: center; }
+            AntiDuplCellText { width: 50px; text: root.pair.difference; horizontal-alignment: right; }
+            AntiDuplCellText { width: 170px; text: root.pair.left_name; }
+            AntiDuplCellText { horizontal-stretch: 1; text: root.pair.left_dir; color: ColorPalette.hint_color; }
+            AntiDuplCellText {
+                width: 76px;
+                text: root.pair.left_resolution;
+                color: root.pair.left_res_better ? ColorPalette.compare_better_color : (root.pair.right_res_better ? ColorPalette.compare_worse_color : ColorPalette.compare_title_color);
+            }
+            AntiDuplCellText {
+                width: 72px;
+                text: root.pair.left_size;
+                horizontal-alignment: right;
+                color: root.pair.left_size_better ? ColorPalette.compare_better_color : (root.pair.right_size_better ? ColorPalette.compare_worse_color : ColorPalette.compare_title_color);
+            }
+        }
+
+        HorizontalLayout {
+            height: 22px;
+            padding-left: 4px;
+            padding-right: 4px;
+            spacing: 4px;
+
+            AntiDuplCellText { width: 32px; text: ""; }
+            AntiDuplCellText { width: 50px; text: ""; }
+            AntiDuplCellText { width: 170px; text: root.pair.right_name; }
+            AntiDuplCellText { horizontal-stretch: 1; text: root.pair.right_dir; color: ColorPalette.hint_color; }
+            AntiDuplCellText {
+                width: 76px;
+                text: root.pair.right_resolution;
+                color: root.pair.right_res_better ? ColorPalette.compare_better_color : (root.pair.left_res_better ? ColorPalette.compare_worse_color : ColorPalette.compare_title_color);
+            }
+            AntiDuplCellText {
+                width: 72px;
+                text: root.pair.right_size;
+                horizontal-alignment: right;
+                color: root.pair.right_size_better ? ColorPalette.compare_better_color : (root.pair.left_size_better ? ColorPalette.compare_worse_color : ColorPalette.compare_title_color);
+            }
+        }
+    }
+
+    if !vertical: HorizontalLayout {
+        padding-left: 4px;
+        padding-right: 4px;
+        spacing: 4px;
+
+        AntiDuplCellText { width: 32px; text: "" + root.pair.pair; horizontal-alignment: center; }
+        AntiDuplCellText { width: 50px; text: root.pair.difference; horizontal-alignment: right; }
+        AntiDuplCellText { width: 120px; text: root.pair.left_name; }
+        AntiDuplCellText { horizontal-stretch: 1; text: root.pair.left_dir; color: ColorPalette.hint_color; }
+        AntiDuplCellText {
+            width: 76px;
+            text: root.pair.left_resolution;
+            color: root.pair.left_res_better ? ColorPalette.compare_better_color : (root.pair.right_res_better ? ColorPalette.compare_worse_color : ColorPalette.compare_title_color);
+        }
+        AntiDuplCellText {
+            width: 72px;
+            text: root.pair.left_size;
+            horizontal-alignment: right;
+            color: root.pair.left_size_better ? ColorPalette.compare_better_color : (root.pair.right_size_better ? ColorPalette.compare_worse_color : ColorPalette.compare_title_color);
+        }
+        Rectangle {
+            width: 1px;
+            background: ColorPalette.compare_divider_color;
+        }
+        AntiDuplCellText { width: 120px; text: root.pair.right_name; }
+        AntiDuplCellText { horizontal-stretch: 1; text: root.pair.right_dir; color: ColorPalette.hint_color; }
+        AntiDuplCellText {
+            width: 76px;
+            text: root.pair.right_resolution;
+            color: root.pair.right_res_better ? ColorPalette.compare_better_color : (root.pair.left_res_better ? ColorPalette.compare_worse_color : ColorPalette.compare_title_color);
+        }
+        AntiDuplCellText {
+            width: 72px;
+            text: root.pair.right_size;
+            horizontal-alignment: right;
+            color: root.pair.right_size_better ? ColorPalette.compare_better_color : (root.pair.left_size_better ? ColorPalette.compare_worse_color : ColorPalette.compare_title_color);
+        }
+    }
+
+    TouchArea {
+        width: 100%;
+        height: 100%;
+        clicked => { AntiDuplCallabler.select_pair(root.pair.left_idx, root.pair.right_idx); }
+    }
+
+    Tooltip {
+        text: @markdown("\{root.pair.left_dir}/\{root.pair.left_name}\n\{root.pair.right_dir}/\{root.pair.right_name}");
+    }
+}
+
+export component AntiDuplCompareTable inherits Rectangle {
+    in property <bool> vertical: false;
+
+    background: ColorPalette.compare_main_background;
+
+    VerticalLayout {
+        spacing: 2px;
+
+        HorizontalLayout {
+            height: 30px;
+            padding-left: 4px;
+            padding-right: 4px;
+            spacing: 6px;
+
+            Button {
+                text: (AntiDuplState.compare_groups_view ? "" : "• ") + Translations.antidupl_compare_pairs_view_text;
+                clicked => { AntiDuplState.compare_groups_view = false; }
+            }
+
+            Button {
+                text: (AntiDuplState.compare_groups_view ? "• " : "") + Translations.antidupl_compare_groups_view_text;
+                clicked => { AntiDuplState.compare_groups_view = true; }
+            }
+
+            Text {
+                min-width: 0px;
+                text: AntiDuplState.compare_groups_view ? AntiDuplState.compare_groups_summary : AntiDuplState.compare_group_text;
+                font-size: FontSizes.small;
+                font-weight: FontSizes.bold_weight;
+                color: ColorPalette.compare_title_color;
+                vertical-alignment: center;
+                horizontal-stretch: 1.0;
+                overflow: elide;
+            }
+        }
+
+        group_list := ListView {
+            visible: AntiDuplState.compare_groups_view;
+            max-height: AntiDuplState.compare_groups_view ? 100000px : 0px;
+            min-height: 0px;
+            vertical-stretch: 1.0;
+
+            for group[idx] in AntiDuplState.all_groups : Rectangle {
+                height: 24px;
+                background: group.current
+                    ? ColorPalette.list_view_item_selected_color
+                    : (touch.has-hover ? ColorPalette.list_view_item_hovered_color : ColorPalette.list_view_item_color);
+
+                HorizontalLayout {
+                    padding-left: 4px;
+                    padding-right: 4px;
+                    spacing: 6px;
+
+                    AntiDuplCellText { width: 40px; text: "" + group.index; horizontal-alignment: right; }
+                    AntiDuplCellText { horizontal-stretch: 2; text: group.text; }
+                    AntiDuplCellText { horizontal-stretch: 3; text: group.folder; color: ColorPalette.hint_color; }
+                    AntiDuplCellText { width: 60px; text: "" + group.files; horizontal-alignment: right; }
+                }
+
+                touch := TouchArea {
+                    clicked => { AntiDuplCallabler.select_group(group.header_idx); }
+                }
+
+                Tooltip {
+                    text: @markdown("\{group.folder}");
+                }
+            }
+        }
+
+        if !AntiDuplState.compare_groups_view && vertical: HorizontalLayout {
+            height: 22px;
+            padding-left: 4px;
+            padding-right: 4px;
+            spacing: 4px;
+
+            AntiDuplHeaderText { width: 32px; text: Translations.antidupl_compare_column_index_text; horizontal-alignment: center; }
+            AntiDuplHeaderText { width: 50px; text: Translations.antidupl_compare_column_difference_text; horizontal-alignment: right; }
+            AntiDuplHeaderText { width: 170px; text: Translations.antidupl_compare_column_name_text; }
+            AntiDuplHeaderText { horizontal-stretch: 1; text: Translations.antidupl_compare_column_folder_text; }
+            AntiDuplHeaderText { width: 76px; text: Translations.antidupl_compare_column_dimensions_text; }
+            AntiDuplHeaderText { width: 72px; text: Translations.antidupl_compare_column_size_text; horizontal-alignment: right; }
+        }
+
+        if !AntiDuplState.compare_groups_view && !vertical: HorizontalLayout {
+            height: 22px;
+            padding-left: 4px;
+            padding-right: 4px;
+            spacing: 4px;
+
+            AntiDuplHeaderText { width: 32px; text: Translations.antidupl_compare_column_index_text; horizontal-alignment: center; }
+            AntiDuplHeaderText { width: 50px; text: Translations.antidupl_compare_column_difference_text; horizontal-alignment: right; }
+            AntiDuplHeaderText { width: 120px; text: "1: " + Translations.antidupl_compare_column_name_text; }
+            AntiDuplHeaderText { horizontal-stretch: 1; text: "1: " + Translations.antidupl_compare_column_folder_text; }
+            AntiDuplHeaderText { width: 76px; text: "1: " + Translations.antidupl_compare_column_dimensions_text; }
+            AntiDuplHeaderText { width: 72px; text: "1: " + Translations.antidupl_compare_column_size_text; horizontal-alignment: right; }
+            Rectangle { width: 1px; background: ColorPalette.compare_divider_color; }
+            AntiDuplHeaderText { width: 120px; text: "2: " + Translations.antidupl_compare_column_name_text; }
+            AntiDuplHeaderText { horizontal-stretch: 1; text: "2: " + Translations.antidupl_compare_column_folder_text; }
+            AntiDuplHeaderText { width: 76px; text: "2: " + Translations.antidupl_compare_column_dimensions_text; }
+            AntiDuplHeaderText { width: 72px; text: "2: " + Translations.antidupl_compare_column_size_text; horizontal-alignment: right; }
+        }
+
+        pair_list := ListView {
+            visible: !AntiDuplState.compare_groups_view;
+            max-height: AntiDuplState.compare_groups_view ? 0px : 100000px;
+            min-height: 0px;
+            vertical-stretch: 1.0;
+
+            for pair[idx] in AntiDuplState.compare_pairs : AntiDuplPairLine {
+                pair: pair;
+                vertical: root.vertical;
+                selected: AntiDuplState.compare_pair_selected == idx;
+            }
+        }
+    }
+
+    property <length> pair_row_height: root.vertical ? 44px : 24px;
+
+    private property <int> _pair_watch: AntiDuplState.compare_pair_selected;
+    changed _pair_watch => { ensure_pair_visible(_pair_watch); }
+
+    private property <int> _group_watch: AntiDuplState.compare_group_selected;
+    changed _group_watch => { ensure_group_visible(_group_watch); }
+
+    private property <bool> _groups_view_watch: AntiDuplState.compare_groups_view;
+    changed _groups_view_watch => {
+        if (_groups_view_watch) {
+            scroll_timer.running = true;
+        }
+    }
+
+    scroll_timer := Timer {
+        interval: 10ms;
+        running: false;
+        triggered => {
+            ensure_group_visible(AntiDuplState.compare_group_selected);
+            ensure_pair_visible(AntiDuplState.compare_pair_selected);
+            scroll_timer.running = false;
+        }
+    }
+
+    function ensure_group_visible(idx: int) {
+        if (idx >= 0) {
+            if (idx * 24px < -group_list.content-y) {
+                group_list.content-y = -(idx * 24px - 10px);
+            } else if ((idx + 1) * 24px > -group_list.content-y + group_list.height) {
+                group_list.content-y = -((idx + 1) * 24px - group_list.height + 10px);
+            }
+        }
+    }
+
+    function ensure_pair_visible(idx: int) {
+        if (idx >= 0) {
+            if (idx * pair_row_height < -pair_list.content-y) {
+                pair_list.content-y = -(idx * pair_row_height - 10px);
+            } else if ((idx + 1) * pair_row_height > -pair_list.content-y + pair_list.height) {
+                pair_list.content-y = -((idx + 1) * pair_row_height - pair_list.height + 10px);
+            }
+        }
+    }
+}

@@ -2,7 +2,8 @@ pub fn send_scan_completed(file_count: usize, only_when_background: bool) {
     if only_when_background && is_app_in_foreground() {
         return;
     }
-    let title = "Cedinia";
+    // fork: fork-branding
+    let title = "Czkawka ImgPlus";
     let body = crate::flc!("scan_completed_notification", file_count = file_count);
     send_notification(title, &body);
 }
@@ -65,12 +66,7 @@ fn send_notification(title: &str, body: &str) {
 
 #[cfg(target_os = "linux")]
 fn try_notify_send(summary: &str, body: &str) -> bool {
-    match std::process::Command::new("notify-send")
-        .arg("--app-name=cedinia")
-        .arg(summary)
-        .arg(body)
-        .status()
-    {
+    match std::process::Command::new("notify-send").arg("--app-name=cedinia").arg(summary).arg(body).status() {
         Ok(s) if s.success() => true,
         Err(e) => {
             log::error!("Failed to execute notify-send: {e}");

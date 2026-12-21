@@ -5,12 +5,15 @@ use log::{error, info, warn};
 const SLINT_BACKEND_ENV: &str = "SLINT_BACKEND";
 const ATTEMPT_ENV: &str = "KROKIET_RENDERER_ATTEMPT";
 
-// Slint's own default order differs (wgpu before OpenGL, vello last), so the order has to be forced explicitly
+// fork: fork-branding
+// Slint's own order puts vello last, so the order is forced explicitly. The fork starts with
+// femtovg-wgpu because femtovg can paint a blank window on some Windows GPU setups without
+// returning an error, which the crash fallback cannot detect.
 const PREFERRED_RENDERERS: &[&str] = &[
-    #[cfg(any(feature = "femtovg", feature = "winit_femtovg"))]
-    "femtovg",
     #[cfg(feature = "femtovg_wgpu")]
     "femtovg-wgpu",
+    #[cfg(any(feature = "femtovg", feature = "winit_femtovg"))]
+    "femtovg",
     #[cfg(feature = "vello")]
     "vello",
     #[cfg(any(feature = "software", feature = "winit_software"))]
@@ -43,10 +46,7 @@ pub(crate) fn apply_preferred_renderer() {
 pub(crate) fn restart_with_next_renderer() -> Option<i32> {
     let attempt = attempt_from_env()?;
     let next_renderer = PREFERRED_RENDERERS.get(attempt + 1)?;
-    warn!(
-        "Renderer \"{}\" failed to start, restarting with \"{next_renderer}\"",
-        PREFERRED_RENDERERS[attempt]
-    );
+    warn!("Renderer \"{}\" failed to start, restarting with \"{next_renderer}\"", PREFERRED_RENDERERS[attempt]);
 
     let exe = std::env::current_exe()
         .inspect_err(|e| error!("Failed to get path of current executable, cannot try next renderer: {e}"))

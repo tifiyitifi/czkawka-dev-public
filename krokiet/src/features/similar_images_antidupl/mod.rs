@@ -1,0 +1,15 @@
+pub(crate) mod actions;
+pub(crate) mod compare;
+pub(crate) mod history;
+pub(crate) mod history_store;
+pub(crate) mod hotkeys;
+pub(crate) mod ignore;
+pub(crate) mod path_config;
+pub(crate) mod path_configs_store;
+pub(crate) mod path_configs_ui;
+pub(crate) mod path_group_connect;
+pub(crate) mod path_group_rows;
+pub(crate) mod path_groups;
+pub(crate) mod path_selection;
+pub(crate) mod quality;
+pub(crate) mod scan;

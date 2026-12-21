@@ -17,7 +17,8 @@ export component PopupSave inherits Rectangle {
 
         VerticalLayout {
             PopupCenteredText {
-                text: Translations.popup_save_message_text + "\n\n" + Translations.do_you_want_to_continue_text;
+                // fork: fork-branding
+                text: Translations.popup_save_message_text + "\n\n" + Translations.popup_save_files_text + "\n\n" + Translations.do_you_want_to_continue_text;
             }
         }
 

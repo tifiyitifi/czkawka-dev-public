@@ -4,7 +4,6 @@ import { GuiState } from "../globals/gui_state.slint";
 import { Translations } from "../globals/translations.slint";
 import { Settings } from "../globals/settings.slint";
 import { Callabler } from "../globals/callabler.slint";
-import { FileSearchState } from "../globals/file_search_state.slint";
 
 export component VisibilityButton inherits Button {
     in-out property <BottomPanelVisibility> button_visibility;
@@ -22,8 +21,7 @@ export component VisibilityButton inherits Button {
 }
 
 export component ActionButtons inherits HorizontalLayout {
-    callback scan_stopping(ActiveTab);
-    callback processing_stopping;
+    callback scan_stopping;
     callback scan_starting(ActiveTab);
     callback show_select_popup(length, length);
     callback show_sort_popup(length, length);
@@ -35,6 +33,10 @@ export component ActionButtons inherits HorizontalLayout {
     in-out property <[SingleMainListModel]> empty_files_model: [];
     in-out property <[SingleMainListModel]> temporary_files_model: [];
     in-out property <[SingleMainListModel]> similar_images_model: [];
+    // fork: similar-images-antidupl
+    in-out property <[SingleMainListModel]> similar_images_antidupl_model: [];
+    // fork: images-with-qr
+    in-out property <[SingleMainListModel]> images_with_qr_model: [];
     in-out property <[SingleMainListModel]> similar_videos_model: [];
     in-out property <[SingleMainListModel]> similar_music_model: [];
     in-out property <[SingleMainListModel]> invalid_symlinks_model: [];
@@ -48,14 +50,18 @@ export component ActionButtons inherits HorizontalLayout {
 
     in-out property <BottomPanelVisibility> bottom_panel_visibility <=> GuiState.bottom_panel_visibility;
     in-out property <bool> stop_requested: false;
-    in property <bool> scanning;
+    in-out property <bool> scanning;
     in-out property <bool> processing;
     in-out property <bool> base_buttons_may_be_available: !scanning && !processing && results_available;
     in-out property <bool> lists_enabled: GuiState.is_tool_tab_active;
+    // fork: images-with-qr
+    private property <bool> qr_archive_read_only: active_tab == ActiveTab.ImagesWithQr && GuiState.images_with_qr_archive_mode;
 
     in-out property <bool> checked_anything: (
         (active_tab == ActiveTab.DuplicateFiles && (GuiState.selected_results_duplicates > 0 || GuiState.selected_results_duplicates2 > 0)) ||
         (active_tab == ActiveTab.SimilarImages && (GuiState.selected_results_similar_images > 0 || GuiState.selected_results_similar_images2 > 0)) ||
+        (active_tab == ActiveTab.SimilarImagesAntiDupl && (GuiState.selected_results_similar_images_antidupl > 0 || GuiState.selected_results_similar_images_antidupl2 > 0)) ||
+        (active_tab == ActiveTab.ImagesWithQr && (GuiState.selected_results_images_with_qr > 0 || GuiState.selected_results_images_with_qr2 > 0)) ||
         (active_tab == ActiveTab.SimilarVideos && (GuiState.selected_results_similar_videos > 0 || GuiState.selected_results_similar_videos2 > 0)) ||
         (active_tab == ActiveTab.SimilarMusic && (GuiState.selected_results_similar_music > 0 || GuiState.selected_results_similar_music2 > 0)) ||
         (active_tab == ActiveTab.BigFiles && (GuiState.selected_results_big_files > 0 || GuiState.selected_results_big_files2 > 0)) ||
@@ -67,8 +73,7 @@ export component ActionButtons inherits HorizontalLayout {
         (active_tab == ActiveTab.BadExtensions && (GuiState.selected_results_bad_extensions > 0 || GuiState.selected_results_bad_extensions2 > 0)) ||
         (active_tab == ActiveTab.BadNames && (GuiState.selected_results_bad_names > 0 || GuiState.selected_results_bad_names2 > 0)) ||
         (active_tab == ActiveTab.ExifRemover && (GuiState.selected_results_exif_remover > 0 || GuiState.selected_results_exif_remover2 > 0)) ||
-        (active_tab == ActiveTab.VideoOptimizer && (GuiState.selected_results_video_optimizer > 0 || GuiState.selected_results_video_optimizer2 > 0)) ||
-        (active_tab == ActiveTab.FileSearch && FileSearchState.has_selected)
+        (active_tab == ActiveTab.VideoOptimizer && (GuiState.selected_results_video_optimizer > 0 || GuiState.selected_results_video_optimizer2 > 0))
     );
     in-out property <bool> results_available: (
         (active_tab == ActiveTab.DuplicateFiles && duplicate_files_model.length > 0) ||
@@ -77,6 +82,8 @@ export component ActionButtons inherits HorizontalLayout {
         (active_tab == ActiveTab.EmptyFiles && empty_files_model.length > 0) ||
         (active_tab == ActiveTab.TemporaryFiles && temporary_files_model.length > 0) ||
         (active_tab == ActiveTab.SimilarImages && similar_images_model.length > 0) ||
+        (active_tab == ActiveTab.SimilarImagesAntiDupl && similar_images_antidupl_model.length > 0) ||
+        (active_tab == ActiveTab.ImagesWithQr && images_with_qr_model.length > 0) ||
         (active_tab == ActiveTab.SimilarVideos && similar_videos_model.length > 0) ||
         (active_tab == ActiveTab.SimilarMusic && similar_music_model.length > 0) ||
         (active_tab == ActiveTab.InvalidSymlinks && invalid_symlinks_model.length > 0) ||
@@ -84,8 +91,7 @@ export component ActionButtons inherits HorizontalLayout {
         (active_tab == ActiveTab.BadExtensions && bad_extensions_model.length > 0) ||
         (active_tab == ActiveTab.BadNames && bad_names_model.length > 0) ||
         (active_tab == ActiveTab.ExifRemover && exif_remover_model.length > 0) ||
-        (active_tab == ActiveTab.VideoOptimizer && video_optimizer_model.length > 0) ||
-        (active_tab == ActiveTab.FileSearch && FileSearchState.has_results)
+        (active_tab == ActiveTab.VideoOptimizer && video_optimizer_model.length > 0)
     );
 
     height: 30px;
@@ -97,30 +103,21 @@ export component ActionButtons inherits HorizontalLayout {
         text: Settings.show_only_icons ? "" : Translations.scan_button_text;
         icon: @image-url("../../icons/krokiet_search.svg");
         colorize-icon: true;
-        if Settings.show_only_icons: Tooltip {
-            text: @markdown("\{Translations.scan_button_text}");
-        }
         clicked => {
+            root.scanning = true;
             root.scan_starting(GuiState.active_tab);
         }
     }
 
     if (scanning || processing): stop_button := Button {
         height: parent.height;
-        enabled: (scanning || processing) && !(scanning ? GuiState.active_scan.stop_requested : stop_requested) && root.lists_enabled;
+        enabled: (scanning || processing) && !stop_requested && root.lists_enabled;
         text: self.visible && Settings.show_only_icons ? "" : Translations.stop_button_text;
         icon: @image-url("../../icons/krokiet_stop.svg");
         colorize-icon: true;
-        if Settings.show_only_icons: Tooltip {
-            text: @markdown("\{Translations.stop_button_text}");
-        }
         clicked => {
-            if (scanning) {
-                root.scan_stopping(GuiState.active_tab);
-            } else {
-                root.processing_stopping();
-                root.stop_requested = true;
-            }
+            root.scan_stopping();
+            root.stop_requested = true;
         }
     }
 
@@ -128,85 +125,99 @@ export component ActionButtons inherits HorizontalLayout {
         max-width: 5px;
     }
 
-    if lists_enabled: select_button := Button {
+    select_button := Button {
+        visible: lists_enabled;
         height: parent.height;
         enabled: base_buttons_may_be_available && self.visible;
         text: self.visible && Settings.show_only_icons ? "" : Translations.select_button_text;
         icon: @image-url("../../icons/krokiet_select.svg");
         colorize-icon: true;
-        if Settings.show_only_icons: Tooltip {
-            text: @markdown("\{Translations.select_button_text}");
-        }
         clicked => {
             show_select_popup(self.x + self.width / 2, self.y + parent.y);
         }
     }
 
-    if lists_enabled && active_tab != ActiveTab.FileSearch: move_button := Button {
+    move_button := Button {
+        visible: lists_enabled && !root.qr_archive_read_only;
         height: parent.height;
         enabled: base_buttons_may_be_available && self.visible && checked_anything;
         text: self.visible && Settings.show_only_icons ? "" : Translations.move_button_text;
         icon: @image-url("../../icons/krokiet_move.svg");
         colorize-icon: true;
-        if Settings.show_only_icons: Tooltip {
-            text: @markdown("\{Translations.move_button_text}");
-        }
         clicked => {
             show_action_popup(PopupRequest.Move);
         }
     }
 
-    if lists_enabled: delete_button := Button {
+    delete_button := Button {
+        visible: lists_enabled && !root.qr_archive_read_only;
         height: parent.height;
-        enabled: base_buttons_may_be_available && self.visible && checked_anything;
+        // fork: similar-images-antidupl - permanent delete is unavailable on the AntiDupl tab
+        enabled: base_buttons_may_be_available && self.visible && checked_anything && active_tab != ActiveTab.SimilarImagesAntiDupl;
         text: self.visible && Settings.show_only_icons ? "" : Translations.delete_button_text;
         icon: @image-url("../../icons/krokiet_delete.svg");
         colorize-icon: true;
-        if Settings.show_only_icons: Tooltip {
-            text: @markdown("\{Translations.delete_button_text}");
-        }
         clicked => {
             show_action_popup(PopupRequest.Delete);
         }
     }
 
-    if lists_enabled: trash_button := Button {
+    trash_button := Button {
+        visible: lists_enabled && !root.qr_archive_read_only;
         height: parent.height;
-        enabled: base_buttons_may_be_available && self.visible && checked_anything;
+        // fork: similar-images-antidupl - AntiDupl stages deletes instead of moving to trash
+        enabled: base_buttons_may_be_available && self.visible && checked_anything && active_tab != ActiveTab.SimilarImagesAntiDupl;
         text: self.visible && Settings.show_only_icons ? "" : Translations.trash_button_text;
         icon: @image-url("../../icons/krokiet_trash.svg");
         colorize-icon: true;
-        if Settings.show_only_icons: Tooltip {
-            text: @markdown("\{Translations.trash_button_text}");
-        }
         clicked => {
             show_action_popup(PopupRequest.Trash);
         }
     }
 
-    if lists_enabled && active_tab != ActiveTab.FileSearch: save_button := Button {
+    // fork: similar-images-antidupl
+    if lists_enabled && active_tab == ActiveTab.SimilarImagesAntiDupl: staged_delete_button := Button {
+        height: parent.height;
+        enabled: base_buttons_may_be_available && checked_anything;
+        text: Settings.show_only_icons ? "" : Translations.staged_delete_button_text;
+        icon: @image-url("../../icons/krokiet_remove.svg");
+        colorize-icon: true;
+        clicked => {
+            Callabler.delete_selected_items();
+        }
+    }
+
+    // fork: images-with-qr
+    if lists_enabled && active_tab == ActiveTab.ImagesWithQr && GuiState.images_with_qr_archive_mode: remove_archive_members_button := Button {
+        height: parent.height;
+        enabled: base_buttons_may_be_available && checked_anything;
+        text: Settings.show_only_icons ? "" : Translations.remove_archive_members_button_text;
+        icon: @image-url("../../icons/krokiet_delete.svg");
+        colorize-icon: true;
+        clicked => {
+            Callabler.prepare_archive_removal();
+        }
+    }
+
+    save_button := Button {
+        visible: lists_enabled;
         height: parent.height;
         enabled: base_buttons_may_be_available && self.visible;
         text: self.visible && Settings.show_only_icons ? "" : Translations.save_button_text;
         icon: @image-url("../../icons/krokiet_save.svg");
         colorize-icon: true;
-        if Settings.show_only_icons: Tooltip {
-            text: @markdown("\{Translations.save_button_text}");
-        }
         clicked => {
             show_action_popup(PopupRequest.Save);
         }
     }
 
-    if lists_enabled && active_tab != ActiveTab.FileSearch: sort_button := Button {
+    sort_button := Button {
+        visible: lists_enabled;
         height: parent.height;
         enabled: base_buttons_may_be_available && self.visible;
         text: self.visible && Settings.show_only_icons ? "" : Translations.sort_button_text;
         icon: @image-url("../../icons/krokiet_sort.svg");
         colorize-icon: true;
-        if Settings.show_only_icons: Tooltip {
-            text: @markdown("\{Translations.sort_button_text}");
-        }
         clicked => {
             show_sort_popup(self.x + self.width / 2, self.y + parent.y);
         }
@@ -218,9 +229,6 @@ export component ActionButtons inherits HorizontalLayout {
         text: self.visible && Settings.show_only_icons ? "" : Translations.rename_button_text;
         icon: @image-url("../../icons/krokiet_rename.svg");
         colorize-icon: true;
-        if Settings.show_only_icons: Tooltip {
-            text: @markdown("\{Translations.rename_button_text}");
-        }
         clicked => {
             show_action_popup(PopupRequest.RenameBadExtension);
         }
@@ -232,9 +240,6 @@ export component ActionButtons inherits HorizontalLayout {
         text: self.visible && Settings.show_only_icons ? "" : Translations.rename_button_text;
         icon: @image-url("../../icons/krokiet_rename.svg");
         colorize-icon: true;
-        if Settings.show_only_icons: Tooltip {
-            text: @markdown("\{Translations.rename_button_text}");
-        }
         clicked => {
             show_action_popup(PopupRequest.RenameBadFileName);
         }
@@ -246,9 +251,6 @@ export component ActionButtons inherits HorizontalLayout {
         text: self.visible && Settings.show_only_icons ? "" : Translations.optimize_button_text;
         icon: @image-url("../../icons/krokiet_optimize.svg");
         colorize-icon: true;
-        if Settings.show_only_icons: Tooltip {
-            text: @markdown("\{Translations.optimize_button_text}");
-        }
         clicked => {
             show_action_popup(PopupRequest.OptimizeVideo);
         }
@@ -260,51 +262,39 @@ export component ActionButtons inherits HorizontalLayout {
         text: self.visible && Settings.show_only_icons ? "" : Translations.clean_button_text;
         icon: @image-url("../../icons/krokiet_clean.svg");
         colorize-icon: true;
-        if Settings.show_only_icons: Tooltip {
-            text: @markdown("\{Translations.clean_button_text}");
-        }
         clicked => {
             show_action_popup(PopupRequest.CleanExif);
         }
     }
 
-    if lists_enabled && GuiState.active_tab == ActiveTab.SimilarImages && results_available: compare_button := Button {
+    if lists_enabled && (GuiState.active_tab == ActiveTab.SimilarImages || GuiState.active_tab == ActiveTab.SimilarImagesAntiDupl) && results_available: compare_button := Button {
         height: parent.height;
         enabled: base_buttons_may_be_available && self.visible;
         text: self.visible && Settings.show_only_icons ? "" : Translations.compare_button_text;
         icon: @image-url("../../icons/krokiet_compare.svg");
         colorize-icon: true;
-        if Settings.show_only_icons: Tooltip {
-            text: @markdown("\{Translations.compare_button_text}");
-        }
         clicked => {
             Callabler.compare_open();
         }
     }
 
-    if lists_enabled && GuiState.tool_with_groups: hardlink_button := Button {
+    if lists_enabled && GuiState.tool_with_groups && GuiState.active_tab != ActiveTab.ImagesWithQr: hardlink_button := Button {
         height: parent.height;
         enabled: base_buttons_may_be_available && self.visible && checked_anything;
         text: self.visible && Settings.show_only_icons ? "" : Translations.hardlink_button_text;
         icon: @image-url("../../icons/krokiet_hardlink.svg");
         colorize-icon: true;
-        if Settings.show_only_icons: Tooltip {
-            text: @markdown("\{Translations.hardlink_button_text}");
-        }
         clicked => {
             show_action_popup(PopupRequest.Hardlink);
         }
     }
 
-    if lists_enabled && GuiState.tool_with_groups: softlink_button := Button {
+    if lists_enabled && GuiState.tool_with_groups && GuiState.active_tab != ActiveTab.ImagesWithQr: softlink_button := Button {
         height: parent.height;
         enabled: base_buttons_may_be_available && self.visible && checked_anything;
         text: self.visible && Settings.show_only_icons ? "" : Translations.softlink_button_text;
         icon: @image-url("../../icons/krokiet_symlink.svg");
         colorize-icon: true;
-        if Settings.show_only_icons: Tooltip {
-            text: @markdown("\{Translations.softlink_button_text}");
-        }
         clicked => {
             show_action_popup(PopupRequest.Symlink);
         }

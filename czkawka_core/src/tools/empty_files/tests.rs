@@ -1,14 +1,12 @@
-use std::{
-    fs,
-    sync::{Arc, atomic::AtomicBool},
-};
+use std::fs;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use tempfile::TempDir;
 
-use crate::{
-    common::{tool_data::CommonData, traits::Search},
-    tools::empty_files::{EmptyFiles, EmptyFilesParameters},
-};
+use crate::common::tool_data::CommonData;
+use crate::common::traits::Search;
+use crate::tools::empty_files::{EmptyFiles, EmptyFilesParameters};
 
 #[test]
 fn test_find_empty_files() {
@@ -28,11 +26,7 @@ fn test_find_empty_files() {
 
     let info = finder.get_information();
     assert_eq!(info.number_of_empty_files, 2, "Should find 2 empty files");
-    assert_eq!(
-        finder.get_empty_files().len(),
-        2,
-        "Empty files list should contain 2 files"
-    );
+    assert_eq!(finder.get_empty_files().len(), 2, "Empty files list should contain 2 files");
 }
 
 #[test]
@@ -73,10 +67,7 @@ fn test_recursive_search_empty_files() {
     finder.search(&stop_flag, None);
 
     let info = finder.get_information();
-    assert_eq!(
-        info.number_of_empty_files, 2,
-        "Should find empty files in subdirectories"
-    );
+    assert_eq!(info.number_of_empty_files, 2, "Should find empty files in subdirectories");
 }
 
 #[test]
@@ -98,11 +89,7 @@ fn test_find_zero_byte_content_files() {
     let stop_flag = Arc::new(AtomicBool::new(false));
     finder.search(&stop_flag, None);
 
-    assert_eq!(
-        finder.get_empty_files().len(),
-        2,
-        "Should find zero-size file and null-content file"
-    );
+    assert_eq!(finder.get_empty_files().len(), 2, "Should find zero-size file and null-content file");
 }
 
 #[test]
@@ -126,9 +113,5 @@ fn test_find_whitespace_content_files() {
     finder.search(&stop_flag, None);
 
     // whitespace.txt + null.txt (null is a subset of whitespace) + truly_empty.txt
-    assert_eq!(
-        finder.get_empty_files().len(),
-        3,
-        "Should find whitespace, null, and zero-size files"
-    );
+    assert_eq!(finder.get_empty_files().len(), 3, "Should find whitespace, null, and zero-size files");
 }

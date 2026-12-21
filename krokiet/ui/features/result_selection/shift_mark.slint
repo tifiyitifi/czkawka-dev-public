@@ -1,0 +1,46 @@
+import { CheckBox } from "std-widgets.slint";
+import { PopupBase } from "../../components/popup_base.slint";
+import { PopupCenteredText } from "../../components/popup_centered_text.slint";
+import { Translations } from "../../globals/translations.slint";
+
+export global ShiftMarkState {
+    in-out property <bool> dont_show_again: true;
+}
+
+export component PopupShiftMark inherits Rectangle {
+    callback action_confirmed();
+    callback show_popup();
+
+    private property <length> popup_width: min(root.width - 20px, 480px);
+    private property <length> popup_min_height: 210px;
+
+    popup_window := PopupBase {
+        width: popup_width;
+        popup_min_height: popup_min_height;
+        x: round(((parent.width - popup_width) / 2.0) / 1px) * 1px;
+        y: round(((parent.height - self.height) / 2.0) / 1px) * 1px;
+        title_text: Translations.shift_mark_popup_title_text;
+        ok_text: Translations.continue_button_text;
+        cancel_text: Translations.cancel_button_text;
+
+        VerticalLayout {
+            padding: 12px;
+            spacing: 10px;
+            PopupCenteredText {
+                text: Translations.shift_mark_popup_text;
+            }
+            CheckBox {
+                text: Translations.shift_mark_popup_dont_show_again_text;
+                checked <=> ShiftMarkState.dont_show_again;
+            }
+        }
+
+        ok_clicked => {
+            root.action_confirmed();
+        }
+    }
+
+    show_popup() => {
+        popup_window.show();
+    }
+}

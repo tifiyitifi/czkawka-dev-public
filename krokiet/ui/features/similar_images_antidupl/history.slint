@@ -1,0 +1,187 @@
+import { Button, ListView, ScrollView } from "std-widgets.slint";
+import { ColorPalette } from "../../globals/color_palette.slint";
+import { FontSizes } from "../../globals/fonts.slint";
+import { Translations } from "../../globals/translations.slint";
+import { AntiDuplCallabler, AntiDuplState } from "actions.slint";
+
+export component SimilarImagesAntiDuplHistory inherits Rectangle {
+    visible: AntiDuplState.history_visible;
+    x: 0px;
+    y: 0px;
+    width: 100%;
+    height: 100%;
+    background: ColorPalette.popup_backdrop;
+
+    TouchArea {
+        width: 100%;
+        height: 100%;
+    }
+
+    panel := Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: min(parent.width - 40px, 1000px);
+        height: min(parent.height - 40px, 720px);
+        background: ColorPalette.popup_background;
+        border-color: ColorPalette.popup_border_color;
+        border-width: 1px;
+        border-radius: 6px;
+
+        VerticalLayout {
+            padding: 10px;
+            spacing: 8px;
+
+            HorizontalLayout {
+                spacing: 8px;
+
+                Text {
+                    text: Translations.antidupl_history_title_text;
+                    font-size: FontSizes.header;
+                    font-weight: FontSizes.bold_weight;
+                    vertical-alignment: center;
+                }
+
+                Rectangle { horizontal-stretch: 1.0; }
+
+                Text {
+                    text: AntiDuplState.history_total;
+                    color: ColorPalette.hint_color;
+                    font-size: FontSizes.small;
+                    vertical-alignment: center;
+                }
+
+                Button {
+                    text: Translations.antidupl_history_close_text;
+                    clicked => { AntiDuplCallabler.close_history(); }
+                }
+            }
+
+            Text {
+                text: AntiDuplState.history_estimate;
+                color: ColorPalette.hint_color;
+                font-size: FontSizes.small;
+                overflow: elide;
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                vertical-stretch: 1.0;
+
+                Rectangle {
+                    horizontal-stretch: 3.0;
+                    vertical-stretch: 1.0;
+                    background: ColorPalette.compare_main_background;
+                    border-radius: 4px;
+
+                    if (AntiDuplState.history_entries.length == 0) : Text {
+                        text: Translations.antidupl_history_empty_text;
+                        color: ColorPalette.hint_color;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+
+                    ListView {
+                        width: 100%;
+                        height: 100%;
+
+                        for entry[idx] in AntiDuplState.history_entries : Rectangle {
+                            height: 48px;
+                            background: idx == AntiDuplState.history_selected ? ColorPalette.list_view_item_selected_color : ColorPalette.list_view_item_color;
+                            border-radius: 3px;
+
+                            VerticalLayout {
+                                padding-left: 6px;
+                                padding-right: 70px;
+                                padding-top: 4px;
+                                padding-bottom: 4px;
+                                spacing: 2px;
+
+                                Text {
+                                    text: entry.when + "  " + entry.summary;
+                                    font-size: FontSizes.normal;
+                                    overflow: elide;
+                                }
+
+                                Text {
+                                    text: entry.roots;
+                                    color: ColorPalette.hint_color;
+                                    font-size: FontSizes.small;
+                                    overflow: elide;
+                                }
+                            }
+
+                            Text {
+                                x: parent.width - self.width - 8px;
+                                y: 4px;
+                                text: entry.size;
+                                color: ColorPalette.hint_color;
+                                font-size: FontSizes.small;
+                            }
+
+                            TouchArea {
+                                clicked => { AntiDuplCallabler.history_select(idx); }
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    horizontal-stretch: 2.0;
+                    vertical-stretch: 1.0;
+                    background: ColorPalette.popup_background_footer;
+                    border-radius: 4px;
+
+                    ScrollView {
+                        width: 100%;
+                        height: 100%;
+
+                        VerticalLayout {
+                            padding: 8px;
+                            Text {
+                                text: AntiDuplState.history_details;
+                                font-size: FontSizes.small;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 6px;
+
+                Button {
+                    text: Translations.antidupl_history_load_text;
+                    enabled: AntiDuplState.history_selected >= 0;
+                    clicked => { AntiDuplCallabler.history_load(AntiDuplState.history_selected); }
+                }
+
+                Button {
+                    text: Translations.antidupl_history_rerun_text;
+                    enabled: AntiDuplState.history_selected >= 0;
+                    clicked => { AntiDuplCallabler.history_rerun(AntiDuplState.history_selected); }
+                }
+
+                Button {
+                    text: Translations.antidupl_history_delete_text;
+                    enabled: AntiDuplState.history_selected >= 0;
+                    clicked => { AntiDuplCallabler.history_delete(AntiDuplState.history_selected); }
+                }
+
+                Button {
+                    text: Translations.antidupl_history_open_folder_text;
+                    clicked => { AntiDuplCallabler.history_open_folder(); }
+                }
+
+                Rectangle { horizontal-stretch: 1.0; }
+
+                Text {
+                    text: Translations.antidupl_history_details_text;
+                    color: ColorPalette.hint_color;
+                    font-size: FontSizes.small;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}

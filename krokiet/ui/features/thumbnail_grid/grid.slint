@@ -1,0 +1,538 @@
+import { CheckBox, ListView } from "std-widgets.slint";
+import { ColorPalette } from "../../globals/color_palette.slint";
+import { FontSizes } from "../../globals/fonts.slint";
+import { Callabler } from "../../globals/callabler.slint";
+import { Settings } from "../../globals/settings.slint";
+import { Translations } from "../../globals/translations.slint";
+import { SingleMainListModel } from "../../globals/common.slint";
+import { PopupContextMenu } from "../../components/popup_context_menu.slint";
+import { GridNavigationKey, ThumbnailGridCallabler, ThumbnailGridState } from "state.slint";
+
+component ThumbnailTile inherits Rectangle {
+    in property <int> idx;
+    in property <[SingleMainListModel]> values;
+
+    // fork: result-selection
+    callback pointer_drag(int, length, length, bool, bool);
+    callback context_requested(length, length);
+    // fork: thumbnail-grid - move keyboard focus to the grid
+    callback focus_requested();
+
+    property <bool> has_data: idx < values.length && values[idx].val_str.length > 3;
+    property <bool> is_checked: has_data && values[idx].checked;
+    property <bool> is_focused: has_data && values[idx].focused_row;
+
+    width: (Settings.similar_images_antidupl_thumbnail_size * 1px) + 16px;
+    height: (Settings.similar_images_antidupl_thumbnail_size * 1px) + 46px;
+    background: is_checked
+        ? ColorPalette.selection_outline_color.with_alpha(0.22)
+        : is_focused
+        ? ColorPalette.selection_outline_color.with_alpha(0.12)
+        : ColorPalette.list_view_item_color;
+    border-radius: 3px;
+    // fork: result-selection
+    border-width: (is_checked || is_focused) ? 2px : 0px;
+    border-color: ColorPalette.selection_outline_color;
+
+    CheckBox {
+        x: 4px;
+        y: 0px;
+        width: 20px;
+        height: 20px;
+        property <bool> from_model: root.is_checked;
+        checked: from_model;
+        changed from-model => { self.checked = from-model; }
+    }
+
+    // fork: result-selection - CheckBox.toggled has no modifiers, so the box gets its own hit area
+    checkbox_touch := TouchArea {
+        x: 4px;
+        y: 0px;
+        width: 20px;
+        height: 20px;
+        mouse-cursor: pointer;
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.left && event.kind == PointerEventKind.up) {
+                root.focus_requested();
+                if (event.modifiers.shift) {
+                    ThumbnailGridCallabler.toggle_checked_shift(root.idx);
+                } else {
+                    ThumbnailGridCallabler.toggle_checked(root.idx);
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        x: 8px;
+        y: 22px;
+        width: (Settings.similar_images_antidupl_thumbnail_size * 1px);
+        height: (Settings.similar_images_antidupl_thumbnail_size * 1px);
+        background: ColorPalette.compare_thumbnail_background;
+        border-radius: 2px;
+
+        if (root.idx < ThumbnailGridState.thumbnails.length) : Image {
+            source: ThumbnailGridState.thumbnails[root.idx];
+            width: 100%;
+            height: 100%;
+            image-fit: contain;
+        }
+    }
+
+    Text {
+        x: 8px;
+        y: 22px + (Settings.similar_images_antidupl_thumbnail_size * 1px) + 2px;
+        width: (Settings.similar_images_antidupl_thumbnail_size * 1px);
+        height: 20px;
+        text: root.has_data ? root.values[root.idx].val_str[ThumbnailGridState.caption_name_idx] : "";
+        font-size: FontSizes.small;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    init => {
+        ThumbnailGridCallabler.request_thumbnail(root.idx);
+    }
+    changed idx => {
+        ThumbnailGridCallabler.request_thumbnail(root.idx);
+    }
+
+    touch := TouchArea {
+        x: 0px;
+        y: 20px;
+        width: parent.width;
+        height: parent.height - 20px;
+        // fork: thumbnail-grid - report hover changes so the details bar can follow the pointer
+        changed has-hover => {
+            ThumbnailGridCallabler.item_hovered(root.idx, self.has-hover);
+        }
+        double-clicked => {
+            if (root.has_data) {
+                Callabler.row_open_item_with_index(root.idx);
+            }
+        }
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down) {
+                root.focus_requested();
+            }
+            let screen_x = self.absolute-position.x + self.mouse-x;
+            let screen_y = self.absolute-position.y + self.mouse-y;
+            if (event.button == PointerEventButton.right && event.kind == PointerEventKind.up) {
+                root.context_requested(screen_x, screen_y);
+            } else if (event.button == PointerEventButton.left) {
+                if (event.kind == PointerEventKind.down) {
+                    root.pointer_drag(0, screen_x, screen_y, event.modifiers.control, event.modifiers.shift);
+                } else if (event.kind == PointerEventKind.move) {
+                    root.pointer_drag(1, screen_x, screen_y, event.modifiers.control, event.modifiers.shift);
+                } else if (event.kind == PointerEventKind.up) {
+                    root.pointer_drag(2, screen_x, screen_y, event.modifiers.control, event.modifiers.shift);
+                } else if (event.kind == PointerEventKind.cancel) {
+                    root.pointer_drag(3, screen_x, screen_y, event.modifiers.control, event.modifiers.shift);
+                }
+            }
+        }
+    }
+}
+
+export component ThumbnailGrid inherits Rectangle {
+    in property <[SingleMainListModel]> values;
+    in property <bool> working;
+    // fork: result-selection
+    in property <length> main_window_width;
+    in property <length> main_window_height;
+    // fork: thumbnail-grid - per-tool scroll offset, only the active grid reads or writes it
+    in-out property <length> content_y;
+    in property <bool> active;
+
+    background: ColorPalette.compare_main_background;
+    clip: true;
+
+    // fork: result-selection - marquee state, screen coordinates for the gesture and local for the band
+    private property <bool> pressing: false;
+    private property <bool> drawing: false;
+    private property <length> press_x;
+    private property <length> press_y;
+    private property <length> origin_x;
+    private property <length> origin_y;
+    private property <bool> band_visible: false;
+    private property <length> band_x1;
+    private property <length> band_y1;
+    private property <length> band_x2;
+    private property <length> band_y2;
+    private property <int> context_menu_row_idx: -1;
+
+    // fork: thumbnail-grid - keyboard navigation of the focused tile
+    key_scope := FocusScope {
+        key-released(event) => {
+            if (!root.visible) {
+                return reject;
+            }
+            if (navigate_key(event.text, event.modifiers.shift)) {
+                accept
+            } else {
+                reject
+            }
+        }
+    }
+
+    VerticalLayout {
+        width: 100%;
+        height: 100%;
+
+        grid_view := ListView {
+            width: 100%;
+            vertical-stretch: 1.0;
+            // fork: thumbnail-grid - the viewport height feeds the scroll anchor and the locate clamp
+            changed height => {
+                store_viewport_height();
+            }
+            // fork: thumbnail-grid - a changed handler survives the Flickable dropping its binding on scroll
+            changed content-y => {
+                if (root.active && root.visible) {
+                    root.content_y = grid_view.content-y;
+                }
+            }
+
+            for row[idx] in ThumbnailGridState.grid_rows : Rectangle {
+                width: grid_view.width;
+                height: row.height;
+
+                if (row.header) : VerticalLayout {
+                    x: 8px;
+                    width: parent.width - 16px;
+                    height: parent.height;
+                    Text {
+                        text: row.text;
+                        color: ColorPalette.hint_color;
+                        font-size: FontSizes.normal;
+                        font-weight: FontSizes.bold_weight;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        vertical-stretch: row.subtext == "" ? 1.0 : 0.5;
+                    }
+                    if (row.subtext != "") : Text {
+                        text: row.subtext;
+                        color: ColorPalette.hint_color;
+                        font-size: FontSizes.small;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        vertical-stretch: 0.5;
+                    }
+                }
+
+                // fork: result-selection - group headers select their whole group
+                if (row.header) : TouchArea {
+                    forward-focus: key_scope;
+                    pointer-event(event) => {
+                        if (event.button == PointerEventButton.right && event.kind == PointerEventKind.up) {
+                            root.open_context_menu(row.header_index,
+                                self.absolute-position.x + self.mouse-x,
+                                self.absolute-position.y + self.mouse-y);
+                        } else if (event.button == PointerEventButton.left && event.kind == PointerEventKind.up) {
+                            if (row.header_index >= 0) {
+                                Callabler.row_pointer_clicked(row.header_index, event.modifiers.control, event.modifiers.shift);
+                            }
+                        }
+                    }
+                }
+
+                if (!row.header) : HorizontalLayout {
+                    x: 8px;
+                    y: 0px;
+                    height: parent.height;
+                    spacing: 8px;
+                    for item_idx in row.items : ThumbnailTile {
+                        idx: item_idx;
+                        values: root.values;
+                        focus_requested => {
+                            key_scope.focus();
+                        }
+                        pointer_drag(kind, x, y, control, shift) => {
+                            root.tile_drag(kind, item_idx, x, y, control, shift);
+                        }
+                        context_requested(x, y) => {
+                            root.open_context_menu(item_idx, x, y);
+                        }
+                    }
+                }
+            }
+        }
+
+        // fork: thumbnail-grid - full details of the hovered or selected tile
+        Rectangle {
+            visible: ThumbnailGridState.grid_rows.length > 0;
+            width: 100%;
+            height: 64px;
+            vertical-stretch: 0.0;
+            background: ColorPalette.list_view_header_color;
+
+            if (!ThumbnailGridState.details.valid) : Text {
+                x: 10px;
+                width: parent.width - 20px;
+                height: parent.height;
+                text: Translations.thumbnail_grid_details_hint_text;
+                color: ColorPalette.hint_color;
+                font-size: FontSizes.small;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            if (ThumbnailGridState.details.valid) : VerticalLayout {
+                x: 0;
+                width: parent.width;
+                height: parent.height;
+                padding-left: 10px;
+                padding-right: 10px;
+                padding-top: 6px;
+                padding-bottom: 6px;
+                spacing: 2px;
+
+                HorizontalLayout {
+                    width: 100%;
+
+                    Text {
+                        text: ThumbnailGridState.details.title;
+                        horizontal-stretch: 1.0;
+                        font-size: FontSizes.normal;
+                        font-weight: FontSizes.bold_weight;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    Text {
+                        text: ThumbnailGridState.details.meta;
+                        color: ColorPalette.hint_color;
+                        font-size: FontSizes.small;
+                        horizontal-alignment: right;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+
+                Text {
+                    text: ThumbnailGridState.details.path;
+                    color: ColorPalette.hint_color;
+                    font-size: FontSizes.small;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                if (ThumbnailGridState.details.payload != "") : Text {
+                    text: Translations.thumbnail_grid_qr_content_text + ": " + ThumbnailGridState.details.payload;
+                    font-size: FontSizes.small;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+        }
+    }
+
+    // fork: result-selection
+    if (root.band_visible) : Rectangle {
+        x: min(root.band_x1, root.band_x2);
+        y: min(root.band_y1, root.band_y2);
+        width: max(root.band_x1, root.band_x2) - min(root.band_x1, root.band_x2);
+        height: max(root.band_y1, root.band_y2) - min(root.band_y1, root.band_y2);
+        background: ColorPalette.selection_outline_color.with_alpha(0.18);
+        border-color: ColorPalette.selection_outline_color;
+        border-width: 1px;
+    }
+
+    function tile_drag(kind: int, idx: int, x: length, y: length, control: bool, shift: bool) {
+        if (kind == 0) {
+            begin_drag(x, y);
+        } else if (kind == 1 && root.pressing) {
+            if (!root.drawing
+                && (x > root.press_x + 4px || x < root.press_x - 4px || y > root.press_y + 4px || y < root.press_y - 4px)) {
+                root.drawing = true;
+            }
+            if (root.drawing) {
+                root.band_x1 = root.origin_x - root.absolute-position.x;
+                root.band_y1 = root.origin_y - root.absolute-position.y;
+                root.band_x2 = x - root.absolute-position.x;
+                root.band_y2 = y - root.absolute-position.y;
+                root.band_visible = true;
+            }
+        } else if (kind == 2 && root.pressing) {
+            if (root.drawing) {
+                let content_x1 = root.origin_x - grid_view.absolute-position.x + (-grid_view.content-x);
+                let content_y1 = root.origin_y - grid_view.absolute-position.y + (-grid_view.content-y);
+                let content_x2 = x - grid_view.absolute-position.x + (-grid_view.content-x);
+                let content_y2 = y - grid_view.absolute-position.y + (-grid_view.content-y);
+                ThumbnailGridCallabler.marquee_select_rect(content_x1, content_y1, content_x2, content_y2, control);
+            } else {
+                ThumbnailGridCallabler.tile_clicked(idx, control, shift);
+            }
+            root.pressing = false;
+            root.drawing = false;
+            root.band_visible = false;
+        } else if (kind == 3) {
+            root.pressing = false;
+            root.drawing = false;
+            root.band_visible = false;
+        }
+    }
+
+    function begin_drag(x: length, y: length) {
+        root.pressing = true;
+        root.drawing = false;
+        root.press_x = x;
+        root.press_y = y;
+        root.origin_x = x;
+        root.origin_y = y;
+    }
+
+    function open_context_menu(idx: int, x: length, y: length) {
+        if (idx < 0 || idx >= root.values.length) {
+            return;
+        }
+        if (!root.values[idx].focused_row) {
+            Callabler.row_pointer_clicked(idx, false, false);
+        }
+        root.context_menu_row_idx = idx;
+        let context = Callabler.row_context(idx);
+        context_menu.row_is_header = context.is_header;
+        context_menu.has_group = context.has_group;
+        context_menu.group_is_reference = context.group_is_reference;
+        context_menu.archive_member = context.archive_member;
+        // fork: result-reveal
+        context_menu.reveal_in_file_manager = context.reveal_in_file_manager;
+        context_menu.x = min(x, root.main_window_width - context_menu.popup_menu_width) - root.absolute-position.x;
+        context_menu.y = min(y, root.main_window_height - context_menu.popup_menu_height) - root.absolute-position.y;
+        context_menu.show_popup();
+    }
+
+    context_menu := PopupContextMenu {
+        open_item() => {
+            if (context_menu_row_idx != -1) { Callabler.row_open_item_with_index(context_menu_row_idx); }
+        }
+        open_parent() => {
+            if (context_menu_row_idx != -1) { Callabler.row_open_parent_item_with_index(context_menu_row_idx); }
+        }
+        // fork: result-reveal
+        reveal_item() => {
+            if (context_menu_row_idx != -1) { Callabler.row_reveal_item_with_index(context_menu_row_idx); }
+        }
+        remove_from_results() => {
+            if (context_menu_row_idx != -1) { Callabler.row_remove_from_results(context_menu_row_idx); }
+        }
+        remove_all_from_folder() => {
+            if (context_menu_row_idx != -1) { Callabler.row_remove_all_from_folder(context_menu_row_idx); }
+        }
+        remove_all_from_folder_recursive() => {
+            if (context_menu_row_idx != -1) { Callabler.row_remove_all_from_folder_recursive(context_menu_row_idx); }
+        }
+        select_all_from_folder() => {
+            if (context_menu_row_idx != -1) { Callabler.row_select_all_from_folder(context_menu_row_idx); }
+        }
+        select_all_from_folder_recursive() => {
+            if (context_menu_row_idx != -1) { Callabler.row_select_all_from_folder_recursive(context_menu_row_idx); }
+        }
+        exclude_parent_folder() => {
+            if (context_menu_row_idx != -1) { Callabler.row_exclude_parent_folder(context_menu_row_idx); }
+        }
+        exclude_item() => {
+            if (context_menu_row_idx != -1) { Callabler.row_exclude_item(context_menu_row_idx); }
+        }
+        copy_file_name() => {
+            if (context_menu_row_idx != -1) { Callabler.row_copy_file_name(context_menu_row_idx); }
+        }
+        copy_parent_folder_path() => {
+            if (context_menu_row_idx != -1) { Callabler.row_copy_parent_folder_path(context_menu_row_idx); }
+        }
+        copy_full_path() => {
+            if (context_menu_row_idx != -1) { Callabler.row_copy_full_path(context_menu_row_idx); }
+        }
+        rename_item() => {
+            if (context_menu_row_idx != -1) { Callabler.row_rename_item(context_menu_row_idx); }
+        }
+        select_whole_group() => {
+            if (context_menu_row_idx != -1) { Callabler.row_select_group(context_menu_row_idx); }
+        }
+        unselect_whole_group() => {
+            if (context_menu_row_idx != -1) { Callabler.row_unselect_group(context_menu_row_idx); }
+        }
+        mark_group_keep_one() => {
+            if (context_menu_row_idx != -1) { Callabler.row_mark_group(context_menu_row_idx, true); }
+        }
+        mark_group_all() => {
+            if (context_menu_row_idx != -1) { Callabler.row_mark_group(context_menu_row_idx, false); }
+        }
+        mark_group_confirmation() => {
+            if (context_menu_row_idx != -1) { Callabler.row_mark_group_confirmation(context_menu_row_idx); }
+        }
+        mark_selection() => {
+            Callabler.row_mark_selection();
+        }
+    }
+
+    // fork: thumbnail-grid - keyboard navigation of the focused tile
+    function key_for(text: string) -> GridNavigationKey {
+        if (text == Key.Home) { return GridNavigationKey.Home; }
+        if (text == Key.End) { return GridNavigationKey.End; }
+        if (text == Key.PageUp) { return GridNavigationKey.PageUp; }
+        if (text == Key.PageDown) { return GridNavigationKey.PageDown; }
+        if (text == Key.UpArrow) { return GridNavigationKey.Up; }
+        if (text == Key.DownArrow) { return GridNavigationKey.Down; }
+        if (text == Key.LeftArrow) { return GridNavigationKey.Left; }
+        if (text == Key.RightArrow) { return GridNavigationKey.Right; }
+        return GridNavigationKey.Unknown;
+    }
+
+    function navigate_key(text: string, shift: bool) -> bool {
+        let key = key_for(text);
+        if (key == GridNavigationKey.Unknown) { return false; }
+        let target = ThumbnailGridCallabler.grid_key(key, grid_view.height, shift);
+        if (target.index < 0) { return false; }
+        scroll_to(target.top, target.height);
+        return true;
+    }
+
+    function scroll_to(top: length, height: length) {
+        if (top < -grid_view.content-y) {
+            grid_view.content-y = -top;
+        } else if (top + height > -grid_view.content-y + grid_view.height) {
+            grid_view.content-y = -(top + height - grid_view.height);
+        }
+    }
+
+    init => {
+        if (root.visible) {
+            key_scope.focus();
+        }
+        store_viewport_height();
+    }
+
+    // fork: thumbnail-grid - apply the stored offset only on the active grid
+    changed content_y => {
+        if (root.active && grid_view.content-y != root.content_y) {
+            grid_view.content-y = root.content_y;
+        }
+    }
+
+    changed visible => {
+        if (self.visible) {
+            key_scope.focus();
+            if (root.active) {
+                grid_view.content-y = root.content_y;
+            }
+        }
+        store_viewport_height();
+    }
+
+    changed active => {
+        store_viewport_height();
+    }
+
+    changed width => {
+        store_viewport_height();
+        ThumbnailGridCallabler.grid_width_changed(round(self.width / 1px));
+    }
+
+    // fork: thumbnail-grid - only the grid on screen owns the shared viewport height
+    function store_viewport_height() {
+        if (root.active && root.visible && grid_view.height > 0px) {
+            ThumbnailGridState.viewport_height = grid_view.height;
+        }
+    }
+}

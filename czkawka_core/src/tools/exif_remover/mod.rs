@@ -4,11 +4,14 @@ pub(crate) mod exif_io;
 mod tests;
 pub mod traits;
 
-use std::{collections::BTreeMap, path::PathBuf, time::Duration};
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use crate::common::{tool_data::CommonToolData, traits::ResultEntry};
+use crate::common::tool_data::CommonToolData;
+use crate::common::traits::ResultEntry;
 
 #[derive(Debug, Default, Clone, Copy)]
 pub struct Info {

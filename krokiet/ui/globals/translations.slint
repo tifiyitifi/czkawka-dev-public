@@ -1,12 +1,14 @@
 export global Translations {
     in-out property <string> ok_button_text: "OK";
+    in-out property <string> continue_button_text: "Continue";
     in-out property <string> cancel_button_text: "Cancel";
     in-out property <string> yes_text: "yes";
     in-out property <string> no_text: "no";
     in-out property <string> do_you_want_to_continue_text: "Do you want to continue?";
     
+    // fork: fork-branding
     // Main window
-    in-out property <string> main_window_title_text: "Krokiet - Data Cleaner";
+    in-out property <string> main_window_title_text: "Czkawka ImgPlus - Data Cleaner";
     in-out property <string> file_dialog_open_text: "Close the dialog window to continue";
 
     // Bottom buttons
@@ -14,8 +16,10 @@ export global Translations {
     in-out property <string> stop_button_text: "Stop";
     in-out property <string> select_button_text: "Select";
     in-out property <string> move_button_text: "Move";
-    in-out property <string> delete_button_text: "Delete";
+    in-out property <string> delete_button_text: "Permanently delete";
     in-out property <string> trash_button_text: "Trash";
+    // fork: similar-images-antidupl
+    in-out property <string> staged_delete_button_text: "Staged delete";
     in-out property <string> save_button_text: "Save";
     in-out property <string> sort_button_text: "Sort";
     in-out property <string> rename_button_text: "Rename";
@@ -48,6 +52,7 @@ export global Translations {
     // Bottom items
     in-out property <string> included_paths_text: "Included Paths";
     in-out property <string> excluded_paths_text: "Excluded Paths";
+    in-out property <string> enabled_text: "Enabled";
     in-out property <string> ref_text: "Ref";
     in-out property <string> path_text: "Path";
 
@@ -58,9 +63,12 @@ export global Translations {
     in-out property <string> tool_empty_files_text: "Empty Files";
     in-out property <string> tool_temporary_files_text: "Temporary Files";
     in-out property <string> tool_similar_images_text: "Similar Images";
+    // fork: similar-images-antidupl
+    in-out property <string> tool_similar_images_antidupl_text: "Similar Images (AntiDupl)";
     in-out property <string> tool_similar_videos_text: "Similar Videos";
     in-out property <string> tool_music_duplicates_text: "Music Duplicates";
     in-out property <string> tool_invalid_symlinks_text: "Invalid Symlinks";
+    in-out property <string> tool_images_with_qr_text: "Images with QR Codes";
     in-out property <string> tool_broken_files_text: "Broken Files";
     in-out property <string> tool_bad_extensions_text: "Bad Extensions";
     in-out property <string> tool_exif_remover_text: "EXIF Finder";
@@ -97,6 +105,25 @@ export global Translations {
     in-out property <string> subsettings_images_resize_algorithm_text: "Resize Algorithm";
     in-out property <string> subsettings_images_ignore_same_size_text: "Ignore images with same size";
     in-out property <string> subsettings_images_ignore_same_resolution_text: "Ignore images with same resolution";
+    // fork: images-with-qr
+    in-out property <string> subsettings_images_with_qr_scan_archives_text: "Scan images inside archives (ZIP/CBZ/7z/RAR)";
+    in-out property <string> subsettings_images_with_qr_archive_options_text: "Archive scan options";
+    in-out property <string> subsettings_images_with_qr_archive_options_hint_text: "Scanning reads archives without changing them. By default each archive is kept as one group, so removing pages rewrites only that archive.";
+    in-out property <string> subsettings_images_with_qr_group_by_archive_text: "Group results by archive";
+    in-out property <string> subsettings_images_with_qr_compare_within_archive_text: "Compare pages inside one archive";
+    in-out property <string> subsettings_images_with_qr_compare_across_archives_text: "Compare pages across archives";
+    in-out property <string> images_with_qr_compare_across_hint_text: "Available only when grouping by archive is off.";
+    in-out property <string> subsettings_images_with_qr_comparison_options_text: "Page comparison";
+    in-out property <string> subsettings_images_with_qr_comparison_options_hint_text: "Visual similarity settings used when page comparison is enabled, and always for loose images.";
+    in-out property <string> images_with_qr_sort_text: "Group sort";
+    in-out property <string> images_with_qr_sort_ascending_text: "Ascending";
+    in-out property <string> images_with_qr_sort_descending_text: "Descending";
+    in-out property <string> images_with_qr_archive_note_title: "What is scanned inside archives";
+    in-out property <string> images_with_qr_archive_note_body: "ZIP, JAR and CBZ are read directly; RAR/CBR and 7z/CB7 are detected by content and decompressed. Scanning reads each archive once and writes nothing. Results are grouped by archive by default, so one removal touches only that archive. Removing images rewrites every touched archive in full: the app reads it and writes one new archive of the same size next to it, so keep free space equal to the archives you rewrite. The old archive goes to the recycle bin and keeps its space until the bin is emptied. RAR/7z removal converts the archive to ZIP/CBZ instead, which decompresses and recompresses every entry and takes much longer. SATA/NVMe SSDs and hard drives handle these writes easily; SD cards and USB flash drives have limited write endurance and should not hold libraries you rewrite often. Remove all wanted pages in one operation so each archive is written only once, and process large libraries in batches. Encrypted, nested, multi-volume and TAR archives are skipped. Rescanning unchanged archives reuses cached page results, so only new or changed pages are decoded.";
+    in-out property <string> remove_archive_members_button_text: "Remove from archives...";
+    in-out property <string> remove_archive_members_confirm_text: "Remove";
+    in-out property <string> remove_archive_members_title_text: "Remove images from archives";
+    in-out property <string> remove_archive_members_confirmation_text: "";
     in-out property <string> subsettings_images_max_difference_text: "Max difference";
     in-out property <string> subsettings_images_geometric_invariance_text: "Geometric invariance";
 
@@ -199,32 +226,11 @@ export global Translations {
     in-out property <string> subsettings_video_optimizer_generate_template_text: "Generate template";
     in-out property <string> subsettings_reset_text: "Reset";
     in-out property <string> tool_disk_usage_text: "Disk Usage";
-    in-out property <string> tooltip_add_folder_text: "Add folder";
-    in-out property <string> tooltip_compare_set_left_text: "Show on the left";
-    in-out property <string> tooltip_compare_toggle_text: "Select or unselect for the action";
-    in-out property <string> tooltip_compare_set_right_text: "Show on the right";
-    in-out property <string> tooltip_add_file_text: "Add file";
-    in-out property <string> tooltip_add_manually_text: "Add paths manually";
-    in-out property <string> tooltip_settings_text: "Settings";
-    in-out property <string> tooltip_tool_options_text: "Options of the tool";
-    in-out property <string> tooltip_remove_path_text: "Remove from the list";
-    in-out property <string> tool_file_search_text: "File Search";
-    in-out property <string> file_search_filter_placeholder_text: "Filter files and folders";
-    in-out property <string> file_search_regex_text: "Regex";
-    in-out property <string> file_search_case_sensitive_text: "Match case";
-    in-out property <string> file_search_full_path_text: "Full path";
-    in-out property <string> file_search_exact_match_text: "Exact name";
-    in-out property <string> file_search_regex_invalid_text: "Invalid regular expression, the list was not changed";
-    in-out property <string> file_search_ignore_excluded_hint_text: "When enabled, the excluded items patterns from the settings (hidden folders, caches, node_modules) are not applied, so every file is listed. Excluded folders are the paths from the bottom panel.";
-    in-out property <string> file_search_column_name_text: "Name";
-    in-out property <string> file_search_column_path_text: "Folder";
-    in-out property <string> file_search_column_size_text: "Size";
-    in-out property <string> file_search_column_modified_text: "Modified";
-    in-out property <string> file_search_column_type_text: "Type";
     in-out property <string> disk_usage_mode_treemap_text: "Treemap";
     in-out property <string> disk_usage_mode_sunburst_text: "Rings";
     in-out property <string> disk_usage_zoom_up_text: "Up one level";
     in-out property <string> disk_usage_zoom_reset_text: "Back to the whole scan";
+    in-out property <string> disk_usage_whole_scan_text: "Whole scan";
     in-out property <string> disk_usage_depth_text: "Levels";
     in-out property <string> disk_usage_ignore_excluded_items_text: "Ignore excluded items";
     in-out property <string> disk_usage_ignore_excluded_directories_text: "Ignore excluded folders";
@@ -263,11 +269,6 @@ export global Translations {
     in-out property <string> settings_section_search_text: "Search";
     in-out property <string> settings_section_tools_text: "Tools";
     in-out property <string> settings_section_cache_text: "Cache";
-    in-out property <string> settings_section_layout_text: "Window and layout";
-    in-out property <string> settings_section_notifications_text: "Notifications";
-    in-out property <string> settings_section_thumbnails_text: "Thumbnails";
-    in-out property <string> settings_section_selection_text: "Selection";
-    in-out property <string> settings_search_header_text: "Search settings";
     in-out property <string> settings_visible_tools_text: "Visible tools";
     in-out property <string> settings_excluded_items_text: "Excluded item:";
     in-out property <string> settings_allowed_extensions_text: "Allowed extensions:";
@@ -296,6 +297,9 @@ export global Translations {
     in-out property <string> settings_similar_images_show_image_preview_text: "Image preview";
     in-out property <string> settings_similar_videos_preview_text: "Image preview";
     in-out property <string> settings_similar_videos_preview_hint_text: "Preview is visible only when 'Generate thumbnails' is enabled, or when the thumbnail image was already generated.";
+    in-out property <string> preview_close_text: "Close preview";
+    // fork: thumbnail-grid
+    in-out property <string> preview_locate_text: "Locate in results";
     in-out property <string> settings_open_config_folder_text: "Open config folder";
     in-out property <string> settings_open_cache_folder_text: "Open cache folder";
     in-out property <string> settings_language_text: "Language";
@@ -338,7 +342,6 @@ export global Translations {
     in-out property <string> settings_settings_text: "Settings";
     in-out property <string> settings_load_windows_size_at_startup_text: "Load windows size at startup";
     in-out property <string> settings_load_tabs_sizes_at_startup_text: "Load tabs sizes at startup";
-    in-out property <string> settings_fill_column_widths_text: "Columns fill the window (off - fixed widths with scrolling)";
 
     in-out property <string> settings_cache_number_size_text: "";
     in-out property <string> settings_video_thumbnails_number_size_text: "";
@@ -358,6 +361,8 @@ export global Translations {
     // Context menu
     in-out property <string> context_menu_open_item_text: "Open Item";
     in-out property <string> context_menu_open_parent_text: "Open Parent Folder";
+    // fork: result-reveal
+    in-out property <string> context_menu_reveal_in_file_manager_text: "Show in file manager";
     in-out property <string> context_menu_remove_from_results_text: "Remove from Results";
     in-out property <string> context_menu_remove_all_from_folder_text: "Remove All from Folder";
     in-out property <string> context_menu_remove_all_from_folder_recursive_text: "Remove All from Folder (recursive)";
@@ -369,10 +374,26 @@ export global Translations {
     in-out property <string> context_menu_copy_parent_folder_path_text: "Copy Parent Folder";
     in-out property <string> context_menu_copy_full_path_text: "Copy Full Path";
     in-out property <string> context_menu_rename_text: "Rename";
+    // fork: result-selection
+    in-out property <string> context_menu_select_group_text: "Preselect Whole Group";
+    in-out property <string> context_menu_unselect_group_text: "Unpreselect Whole Group";
+    in-out property <string> context_menu_mark_group_keep_one_text: "Mark Group (leave one)";
+    in-out property <string> context_menu_mark_group_all_text: "Mark Whole Group...";
+    in-out property <string> context_menu_mark_selection_text: "Mark Preselected Items";
+    // fork: context-menu-help
+    in-out property <string> context_menu_help_text: "What do these actions do?";
+    in-out property <string> popup_mark_group_title_text: "Mark whole group?";
+    in-out property <string> popup_mark_group_text: "This marks every file in the group, including the last copy.";
+    // fork: result-selection
+    in-out property <string> shift_mark_popup_title_text: "Mark all preselected items?";
+    in-out property <string> shift_mark_popup_text: "You held Shift while clicking a mark checkbox. Every preselected item will be marked.";
+    in-out property <string> shift_mark_popup_dont_show_again_text: "Don't show this explanation again";
+    in-out property <string> settings_show_shift_mark_confirmation_text: "Explain Shift+mark preselection";
 
     // Popup Save
     in-out property <string> popup_save_title_text: "Saving results";
     in-out property <string> popup_save_message_text: "This will save results to 3 different files";
+    in-out property <string> popup_save_files_text: "";
 
     // Popup rename
     in-out property <string> popup_rename_title_text: "Renaming files";
@@ -454,6 +475,138 @@ export global Translations {
     in-out property <string> compare_prev_group_text: "Prev Group";
     in-out property <string> compare_next_group_text: "Next Group";
     in-out property <string> compare_swap_text: "Swap";
+    // fork: similar-images-antidupl
+    in-out property <string> antidupl_delete_left_text: "Delete left";
+    in-out property <string> antidupl_delete_right_text: "Delete right";
+    in-out property <string> antidupl_delete_both_text: "Delete both";
+    in-out property <string> antidupl_replace_right_text: "Replace right by left";
+    in-out property <string> antidupl_ignore_pair_text: "Ignore pair";
+    in-out property <string> antidupl_replace_left_text: "Replace left by right";
+    in-out property <string> antidupl_undo_text: "Undo";
+in-out property <string> antidupl_redo_text: "Redo";
+    in-out property <string> antidupl_compare_horizontal_text: "Horizontal";
+    in-out property <string> antidupl_compare_vertical_text: "Vertical";
+    in-out property <string> antidupl_compare_prev_pair_text: "Previous pair";
+    in-out property <string> antidupl_compare_next_pair_text: "Next pair";
+    in-out property <string> antidupl_compare_column_index_text: "#";
+    in-out property <string> antidupl_compare_column_difference_text: "Dif";
+    in-out property <string> antidupl_compare_column_name_text: "Name";
+    in-out property <string> antidupl_compare_column_folder_text: "Folder";
+    in-out property <string> antidupl_compare_column_dimensions_text: "Dimensions";
+    in-out property <string> antidupl_compare_column_size_text: "Size";
+    in-out property <string> antidupl_hint_text: "AntiDupl mode compares reduced grayscale images; actions are undoable until the app exits or the undo history is full.";
+    in-out property <string> antidupl_path_groups_button: "Path groups";
+    in-out property <string> antidupl_path_groups_title: "Path groups";
+    in-out property <string> antidupl_path_groups_close: "Close";
+    in-out property <string> antidupl_path_groups_tab_groups: "Groups";
+    in-out property <string> antidupl_path_configs_tab: "Saved path configs";
+    in-out property <string> antidupl_path_groups_add: "New group";
+    in-out property <string> antidupl_path_groups_move: "Move";
+    in-out property <string> antidupl_path_groups_reset: "Reset";
+    in-out property <string> antidupl_path_groups_apply: "Apply";
+    in-out property <string> antidupl_path_groups_cancel: "Cancel";
+    in-out property <string> antidupl_path_groups_drag_hint: "Drag a path onto a group, or select it and press Move.";
+    in-out property <string> antidupl_path_groups_empty: "Add an included path in the bottom panel to configure it here.";
+    in-out property <string> antidupl_path_groups_ungrouped: "Ungrouped";
+    in-out property <string> antidupl_path_groups_ungrouped_hint: "Compared with every other path.";
+    in-out property <string> antidupl_path_groups_summary: "0 groups, 0 paths";
+    in-out property <string> antidupl_path_groups_selected: "";
+    in-out property <string> antidupl_path_grip_tooltip: "Drag this handle to move the path into a group";
+    in-out property <string> antidupl_path_menu_select_group: "Select all paths in this group";
+    in-out property <string> antidupl_path_menu_select_all: "Select all paths";
+    in-out property <string> antidupl_path_menu_clear: "Clear selection";
+    in-out property <string> antidupl_path_menu_same_folder: "Only same folder";
+    in-out property <string> antidupl_path_menu_no_same_folder: "Not same folder";
+    in-out property <string> antidupl_path_menu_clear_rule: "Clear folder rule";
+    in-out property <string> antidupl_path_menu_recursive: "Recursive";
+    in-out property <string> antidupl_path_menu_move_to: "Move to group...";
+    in-out property <string> antidupl_path_menu_remove: "Move out of group";
+    in-out property <string> antidupl_path_menu_delete_group: "Delete group";
+    in-out property <string> antidupl_path_menu_back: "Back";
+    in-out property <string> antidupl_path_group_default_name_prefix: "Group";
+    in-out property <string> antidupl_path_scope_any: "Compare anywhere";
+    in-out property <string> antidupl_path_scope_intra: "Inside this group only";
+    in-out property <string> antidupl_path_scope_inter: "With other groups only";
+    in-out property <string> antidupl_path_scope_any_short: "Any";
+    in-out property <string> antidupl_path_scope_intra_short: "Inside";
+    in-out property <string> antidupl_path_scope_inter_short: "Between";
+    in-out property <string> antidupl_path_rule_same_folder: "Only same folder";
+    in-out property <string> antidupl_path_rule_no_same_folder: "Not same folder";
+    in-out property <string> antidupl_path_rule_recursive: "Recursive";
+    in-out property <string> antidupl_path_configs_save: "Save current";
+    in-out property <string> antidupl_path_configs_load: "Load";
+    in-out property <string> antidupl_path_configs_delete: "Delete";
+    in-out property <string> antidupl_path_configs_empty: "No saved path configurations yet.";
+    in-out property <string> antidupl_path_configs_count: "0 saved configurations";
+    in-out property <string> antidupl_path_configs_entry_summary: "paths, groups";
+    in-out property <string> antidupl_path_configs_auto_save: "Save the path configuration on every scan";
+    in-out property <string> antidupl_path_configs_max_entries: "Saved path configurations";
+    in-out property <string> antidupl_detect_transformations_text: "Detect rotated and mirrored images";
+    in-out property <string> antidupl_dry_run_text: "Dry run: only show the planned file actions";
+    in-out property <string> antidupl_view_list_text: "List";
+    in-out property <string> antidupl_view_grid_text: "Grid";
+    in-out property <string> thumbnail_grid_details_hint_text: "Hover or preselect a tile to see its details";
+    in-out property <string> thumbnail_grid_qr_content_text: "QR content";
+    in-out property <string> antidupl_compare_pairs_view_text: "Pairs";
+    in-out property <string> antidupl_compare_groups_view_text: "All groups";
+    in-out property <string> antidupl_compare_groups_summary_text: "groups, files";
+    in-out property <string> antidupl_compare_keys_text: "Keys: Up/Down - pair, PageUp/PageDown - page, Home/End - first/last, Ctrl+Up/Down - group, 1-6 - actions, Ctrl+Z - undo, Esc - close";
+    in-out property <string> antidupl_open_images_text: "Open images";
+    in-out property <string> antidupl_open_folders_text: "Open folders";
+    in-out property <string> antidupl_copy_paths_text: "Copy paths";
+    in-out property <string> antidupl_keys_text: "Keys";
+    in-out property <string> antidupl_help_close_text: "Esc or click anywhere to close";
+    in-out property <string> antidupl_undo_tip_text: "Undo the last action (Ctrl+Z)";
+    in-out property <string> antidupl_redo_tip_text: "Redo the last undone action (Ctrl+Y)";
+    in-out property <string> antidupl_hotkeys_title_text: "Action keys";
+    in-out property <string> antidupl_hotkeys_hint_text: "Click a row, then press the new key. Delete clears it, Esc cancels.";
+    in-out property <string> antidupl_hotkeys_capturing_text: "Press a key...";
+    in-out property <string> antidupl_hotkeys_reset_text: "Reset";
+    in-out property <string> antidupl_hotkeys_close_text: "Close";
+    in-out property <string> antidupl_hotkeys_conflict_used_text: "Already used by { $action }";
+    in-out property <string> antidupl_hotkeys_conflict_reserved_text: "Reserved key";
+    in-out property <string> antidupl_hotkeys_invalid_text: "Press a letter, digit or F-key";
+    in-out property <string> antidupl_hotkeys_modifier_text: "Letters need Ctrl, Shift or Alt";
+    in-out property <string> antidupl_zoom_reset_tip_text: "Reset zoom (0)";
+    in-out property <string> antidupl_details_text: "Details";
+    in-out property <string> antidupl_details_title_text: "Pair details";
+    in-out property <string> antidupl_details_difference_text: "Difference";
+    in-out property <string> antidupl_details_size_text: "Size";
+    in-out property <string> antidupl_details_dimensions_text: "Dimensions";
+    in-out property <string> antidupl_details_pixels_text: "Pixels";
+    in-out property <string> antidupl_details_blockiness_text: "Blockiness";
+    in-out property <string> antidupl_details_blurring_text: "Blurring";
+    in-out property <string> antidupl_details_modified_text: "Modified";
+    in-out property <string> antidupl_details_keep_left_text: "Keep left: { $reason }";
+    in-out property <string> antidupl_details_keep_right_text: "Keep right: { $reason }";
+    in-out property <string> antidupl_details_no_recommendation_text: "No clear recommendation";
+    in-out property <string> antidupl_details_reason_size_text: "larger file";
+    in-out property <string> antidupl_details_reason_resolution_text: "higher resolution";
+    in-out property <string> antidupl_details_reason_blockiness_text: "lower blockiness";
+    in-out property <string> antidupl_details_reason_newer_text: "newer file";
+    in-out property <string> antidupl_ignored_count_text: "{ $count } ignored pair(s)";
+    in-out property <string> antidupl_clear_ignored_text: "Clear ignored pairs";
+    in-out property <string> antidupl_clear_ignored_title: "Clear ignored pairs";
+    in-out property <string> antidupl_clear_ignored_message: "Remove all { $count } ignored pair(s)? They may return in the next scan.";
+    in-out property <string> antidupl_ignored_cleared: "Cleared { $count } ignored pair(s)";
+    in-out property <string> antidupl_no_ignored_pairs: "No ignored pairs";
+    in-out property <string> antidupl_open_image_hint_text: "Double-click to open, wheel to zoom, drag to pan";
+    in-out property <string> antidupl_blockiness_short_text: "Block";
+    in-out property <string> antidupl_blurring_short_text: "Blur";
+    in-out property <string> antidupl_history_button_text: "History";
+    in-out property <string> antidupl_thumbnail_size_text: "Thumbnail size";
+    in-out property <string> antidupl_prepare_groups_text: "Prepare comparison groups after scanning";
+    in-out property <string> antidupl_history_enabled_text: "Save scan history next to the executable";
+    in-out property <string> antidupl_history_max_entries_text: "Keep recent scans";
+    in-out property <string> antidupl_history_load_last_text: "Load the newest saved scan on startup";
+    in-out property <string> antidupl_history_title_text: "Scan history";
+    in-out property <string> antidupl_history_empty_text: "No saved scans yet.";
+    in-out property <string> antidupl_history_load_text: "Load";
+    in-out property <string> antidupl_history_rerun_text: "Re-run";
+    in-out property <string> antidupl_history_delete_text: "Delete";
+    in-out property <string> antidupl_history_close_text: "Close";
+    in-out property <string> antidupl_history_open_folder_text: "Open folder";
+    in-out property <string> antidupl_history_details_text: "Details";
     in-out property <string> compare_info_text: "Info";
     in-out property <string> compare_diff_text: "Diff";
     in-out property <string> compare_split_text: "Split";

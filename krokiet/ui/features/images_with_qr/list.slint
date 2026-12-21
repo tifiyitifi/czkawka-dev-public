@@ -1,0 +1,127 @@
+import { Button, ComboBox } from "std-widgets.slint";
+import { SelectableTableView } from "../../components/selectable_tree_view.slint";
+import { ActiveTab, SingleMainListModel } from "../../globals/common.slint";
+import { Callabler } from "../../globals/callabler.slint";
+import { GuiState } from "../../globals/gui_state.slint";
+import { Settings } from "../../globals/settings.slint";
+import { FontSizes } from "../../globals/fonts.slint";
+import { Translations } from "../../globals/translations.slint";
+import { ThumbnailGrid } from "../thumbnail_grid/grid.slint";
+import { ThumbnailGridCallabler, ThumbnailGridState } from "../thumbnail_grid/state.slint";
+
+export component ImagesWithQrList inherits Rectangle {
+    in property <length> main_window_width;
+    in property <length> main_window_height;
+    in-out property <[SingleMainListModel]> values;
+    in property <bool> working;
+
+    min-width: 200px;
+
+    VerticalLayout {
+        width: parent.width;
+        height: parent.height;
+
+        HorizontalLayout {
+            height: 32px;
+            padding-left: 4px;
+            padding-right: 4px;
+            spacing: 4px;
+
+            Button {
+                text: (Settings.images_with_qr_grid_view ? "" : "• ") + Translations.antidupl_view_list_text;
+                clicked => {
+                    Settings.images_with_qr_grid_view = false;
+                    ThumbnailGridCallabler.view_changed();
+                }
+            }
+
+            Button {
+                text: (Settings.images_with_qr_grid_view ? "• " : "") + Translations.antidupl_view_grid_text;
+                clicked => {
+                    Settings.images_with_qr_grid_view = true;
+                    ThumbnailGridCallabler.view_changed();
+                }
+            }
+
+            Rectangle {
+                horizontal-stretch: 1.0;
+            }
+
+            Text {
+                text: Translations.images_with_qr_sort_text;
+                vertical-alignment: center;
+                font-size: FontSizes.normal;
+            }
+
+            ComboBox {
+                enabled: !root.working && GuiState.images_with_qr_group_sort_names.length > 0;
+                model: GuiState.images_with_qr_group_sort_names;
+                current_index <=> GuiState.images_with_qr_group_sort_index;
+                selected(_) => {
+                    Callabler.images_with_qr_group_sort_changed();
+                }
+            }
+
+            Button {
+                enabled: !root.working;
+                text: GuiState.images_with_qr_group_sort_descending ? Translations.images_with_qr_sort_descending_text : Translations.images_with_qr_sort_ascending_text;
+                clicked => {
+                    GuiState.images_with_qr_group_sort_descending = !GuiState.images_with_qr_group_sort_descending;
+                    Callabler.images_with_qr_group_sort_changed();
+                }
+            }
+        }
+
+        table := SelectableTableView {
+            visible: !Settings.images_with_qr_grid_view;
+            // Invisible views keep their implicit preferred and minimum height, so zero all three bounds.
+            preferred-height: 0px;
+            min-height: 0px;
+            max-height: Settings.images_with_qr_grid_view ? 0px : 100000px;
+            main_window_width: root.main_window_width;
+            main_window_height: root.main_window_height;
+            width: root.width;
+            vertical-stretch: 1.0;
+            columns <=> Settings.images_with_qr_column_name;
+            column_sizes <=> Settings.images_with_qr_column_size;
+            values <=> root.values;
+            parentPathIdx: GuiState.images_with_qr_data_idx[0];
+            fileNameIdx: GuiState.images_with_qr_data_idx[1];
+            previewImageIdx: GuiState.images_with_qr_data_idx[2];
+            topLeftCropIdx: GuiState.images_with_qr_data_idx[3];
+            originalWidthIdx: GuiState.images_with_qr_data_idx[4];
+            originalHeightIdx: GuiState.images_with_qr_data_idx[5];
+            sort_available: !root.working;
+            sort_column_mode <=> GuiState.images_with_qr_sort_mode;
+            sort_column_idx <=> GuiState.images_with_qr_sort_column;
+        }
+
+        ThumbnailGrid {
+            visible: Settings.images_with_qr_grid_view;
+            preferred-height: 0px;
+            min-height: 0px;
+            max-height: Settings.images_with_qr_grid_view ? 100000px : 0px;
+            width: root.width;
+            vertical-stretch: 1.0;
+            values: root.values;
+            working: root.working;
+            main_window_width: root.main_window_width;
+            main_window_height: root.main_window_height;
+            content_y <=> ThumbnailGridState.images_with_qr_content_y;
+            active: GuiState.active_tab == ActiveTab.ImagesWithQr;
+        }
+    }
+
+    public function reset_selection() {
+        table.reset_selection();
+    }
+
+    public function scan_started() {
+        table.scan_started();
+    }
+
+    // fork: thumbnail-grid
+    public function locate_row(idx: int) {
+        table.locate_row(idx);
+    }
+}

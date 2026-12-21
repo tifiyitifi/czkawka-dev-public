@@ -17,6 +17,8 @@ export component PopupToolSettings inherits Rectangle {
 
         ToolSettings {
             limit_height: root.height - 20px - chrome_height;
+            // fork: similar-images-antidupl
+            close_requested => { popup_window.close(); }
         }
     }
 

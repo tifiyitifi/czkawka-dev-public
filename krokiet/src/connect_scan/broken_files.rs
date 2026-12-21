@@ -1,30 +1,20 @@
 use std::thread;
 
-use czkawka_core::{
-    common::{
-        consts::DEFAULT_THREAD_SIZE,
-        format_time, split_path, split_path_compare,
-        tool_data::CommonData,
-        traits::{ResultEntry, Search},
-    },
-    tools::{
-        broken_files,
-        broken_files::{BrokenEntry, BrokenFiles, BrokenFilesParameters, CheckedTypes},
-    },
-};
+use czkawka_core::common::consts::DEFAULT_THREAD_SIZE;
+use czkawka_core::common::tool_data::CommonData;
+use czkawka_core::common::traits::{ResultEntry, Search};
+use czkawka_core::common::{format_time, split_path, split_path_compare};
+use czkawka_core::tools::broken_files;
+use czkawka_core::tools::broken_files::{BrokenEntry, BrokenFiles, BrokenFilesParameters, CheckedTypes};
 use humansize::{BINARY, format_size};
 use rayon::prelude::*;
-use slint::{SharedString, Weak};
+use slint::{ComponentHandle, SharedString, Weak};
 
-use crate::{
-    ActiveTab, MainWindow,
-    common::{MAX_INT_DATA_BROKEN_FILES, MAX_STR_DATA_BROKEN_FILES, split_u64_into_i32s},
-    connect_scan::{
-        MessagesData, PlainRow, RowContent, ScanData, finish_scan, flat_rows, get_dt_timestamp_string,
-        get_text_messages, reset_selection_at_end, rows_into_model, set_common_settings, set_tab_info_text,
-    },
-    flk,
+use crate::common::{MAX_INT_DATA_BROKEN_FILES, MAX_STR_DATA_BROKEN_FILES, split_u64_into_i32s};
+use crate::connect_scan::{
+    MessagesData, PlainRow, RowContent, ScanData, flat_rows, get_dt_timestamp_string, get_text_messages, reset_selection_at_end, rows_into_model, set_common_settings,
 };
+use crate::{ActiveTab, GuiState, MainWindow, flk};
 
 pub(crate) fn scan_broken_files(a: Weak<MainWindow>, sd: ScanData) {
     thread::Builder::new()
@@ -58,7 +48,7 @@ pub(crate) fn scan_broken_files(a: Weak<MainWindow>, sd: ScanData) {
 
             if checked_types == CheckedTypes::NONE {
                 a.upgrade_in_event_loop(move |app| {
-                    finish_scan(&app, ActiveTab::BrokenFiles, flk!("rust_no_file_type_selected").into());
+                    app.invoke_scan_ended(flk!("rust_no_file_type_selected").into());
                 })
                 .expect("Cannot upgrade in event loop :(");
                 return Ok(());
@@ -66,7 +56,7 @@ pub(crate) fn scan_broken_files(a: Weak<MainWindow>, sd: ScanData) {
 
             let params = BrokenFilesParameters::new(checked_types);
             let mut tool = BrokenFiles::new(params);
-            set_common_settings(&mut tool, &sd.custom_settings);
+            set_common_settings(&mut tool, &sd.custom_settings, &sd.stop_flag);
 
             tool.search(&sd.stop_flag, Some(&sd.progress_sender));
 
@@ -78,10 +68,7 @@ pub(crate) fn scan_broken_files(a: Weak<MainWindow>, sd: ScanData) {
             let info = tool.get_information();
             let stopped_search = tool.get_stopped_search();
             let size = tool.get_broken_files().iter().map(|e| e.size).sum::<u64>();
-            sd.shared_models
-                .lock()
-                .expect("Mutex poisoned")
-                .shared_broken_files_state = Some(tool);
+            sd.shared_models.lock().expect("Mutex poisoned").shared_broken_files_state = Some(tool);
 
             let messages_data = MessagesData { critical, messages };
 
@@ -92,21 +79,13 @@ pub(crate) fn scan_broken_files(a: Weak<MainWindow>, sd: ScanData) {
         })
         .expect("Cannot start thread - not much we can do here");
 }
-fn write_broken_files_results(
-    app: &MainWindow,
-    rows: Vec<PlainRow>,
-    messages_data: MessagesData,
-    info: broken_files::Info,
-    sd: ScanData,
-    stopped_search: bool,
-    size: u64,
-) {
+fn write_broken_files_results(app: &MainWindow, rows: Vec<PlainRow>, messages_data: MessagesData, info: broken_files::Info, sd: ScanData, stopped_search: bool, size: u64) {
     let scanning_time_str = format_time(info.scanning_time);
     let items_found = info.number_of_broken_files;
 
     app.set_broken_files_model(rows_into_model(rows));
     if let Some(critical) = messages_data.critical {
-        finish_scan(app, ActiveTab::BrokenFiles, critical.into());
+        app.invoke_scan_ended(critical.into());
     } else {
         if !stopped_search && sd.basic_settings.play_audio_on_scan_completion {
             sd.audio_player.play_scan_completed();
@@ -120,9 +99,9 @@ fn write_broken_files_results(
         if !stopped_search && sd.basic_settings.show_notification_on_scan_completion {
             crate::notification_manager::send_scan_completed_notification("Broken Files", &result_message);
         }
-        finish_scan(app, ActiveTab::BrokenFiles, result_message.into());
+        app.invoke_scan_ended(result_message.into());
     }
-    set_tab_info_text(app, ActiveTab::BrokenFiles, messages_data.messages);
+    app.global::<GuiState>().set_info_text(messages_data.messages.into());
     reset_selection_at_end(app, ActiveTab::BrokenFiles);
 }
 
@@ -138,8 +117,7 @@ fn prepare_data_model_broken_files(fe: BrokenEntry) -> RowContent {
     ];
     let data_model_str = data_model_str_arr.to_vec();
     let size_split = split_u64_into_i32s(fe.size);
-    let data_model_int_arr: [i32; MAX_INT_DATA_BROKEN_FILES] =
-        [modification_split.0, modification_split.1, size_split.0, size_split.1];
+    let data_model_int_arr: [i32; MAX_INT_DATA_BROKEN_FILES] = [modification_split.0, modification_split.1, size_split.0, size_split.1];
     let data_model_int = data_model_int_arr.to_vec();
     (data_model_str, data_model_int)
 }

@@ -1,0 +1,174 @@
+import { Button, ListView } from "std-widgets.slint";
+import { Translations } from "../../globals/translations.slint";
+import { ContextMenuDivider, ContextMenuFrame, ContextMenuMetrics } from "../../components/context_menu_parts.slint";
+import { AntiDuplCallabler, AntiDuplState } from "actions.slint";
+
+export component PathGroupMenu inherits Rectangle {
+    in-out property <length> menu_x: 0px;
+    in-out property <length> menu_y: 0px;
+    in-out property <int> move_mode: 0;
+
+    private property <length> item_height: ContextMenuMetrics.item_height;
+    private property <length> divider_height: ContextMenuMetrics.divider_height;
+    private property <length> menu_width: 260px;
+    private property <length> group_list_height: min(item_height * (AntiDuplState.path_group_target_names.length + 1), 320px);
+    private property <length> main_height: AntiDuplState.path_menu_kind == 0
+        ? item_height * 9 + divider_height * 2
+        : item_height * 5 + divider_height;
+    private property <length> group_height: item_height + group_list_height;
+
+    callback show_popup();
+
+    main_popup := PopupWindow {
+        x: root.menu_x;
+        y: root.menu_y;
+        width: root.menu_width;
+        height: root.main_height;
+        close-policy: PopupClosePolicy.close-on-click-outside;
+
+        ContextMenuFrame {
+            width: parent.width;
+            height: parent.height;
+
+            VerticalLayout {
+                Button {
+                    text: Translations.antidupl_path_menu_select_group;
+                    height: root.item_height;
+                    clicked => {
+                        AntiDuplCallabler.select_path_group(AntiDuplState.path_menu_group_row);
+                        main_popup.close();
+                    }
+                }
+                Button {
+                    text: Translations.antidupl_path_menu_select_all;
+                    height: root.item_height;
+                    clicked => {
+                        AntiDuplCallabler.select_all_path_rows();
+                        main_popup.close();
+                    }
+                }
+                Button {
+                    text: Translations.antidupl_path_menu_clear;
+                    height: root.item_height;
+                    clicked => {
+                        AntiDuplCallabler.clear_path_row_selection();
+                        main_popup.close();
+                    }
+                }
+
+                ContextMenuDivider { }
+
+                if AntiDuplState.path_menu_kind == 0 : Button {
+                    text: AntiDuplState.path_menu_folder_state == 1
+                        ? "✓ " + Translations.antidupl_path_menu_same_folder
+                        : Translations.antidupl_path_menu_same_folder;
+                    height: root.item_height;
+                    clicked => {
+                        AntiDuplCallabler.set_path_folder_rule(AntiDuplState.path_menu_folder_state == 1 ? 0 : 1);
+                        main_popup.close();
+                    }
+                }
+                if AntiDuplState.path_menu_kind == 0 : Button {
+                    text: AntiDuplState.path_menu_folder_state == 2
+                        ? "✓ " + Translations.antidupl_path_menu_no_same_folder
+                        : Translations.antidupl_path_menu_no_same_folder;
+                    height: root.item_height;
+                    clicked => {
+                        AntiDuplCallabler.set_path_folder_rule(AntiDuplState.path_menu_folder_state == 2 ? 0 : 2);
+                        main_popup.close();
+                    }
+                }
+                if AntiDuplState.path_menu_kind == 0 : Button {
+                    text: Translations.antidupl_path_menu_clear_rule;
+                    height: root.item_height;
+                    clicked => {
+                        AntiDuplCallabler.set_path_folder_rule(0);
+                        main_popup.close();
+                    }
+                }
+                if AntiDuplState.path_menu_kind == 0 : Button {
+                    text: AntiDuplState.path_menu_recursion_state == 1
+                        ? "✓ " + Translations.antidupl_path_menu_recursive
+                        : Translations.antidupl_path_menu_recursive;
+                    height: root.item_height;
+                    clicked => {
+                        AntiDuplCallabler.set_path_recursion(AntiDuplState.path_menu_recursion_state != 1);
+                        main_popup.close();
+                    }
+                }
+
+                if AntiDuplState.path_menu_kind == 0 : ContextMenuDivider { }
+
+                Button {
+                    text: Translations.antidupl_path_menu_move_to;
+                    height: root.item_height;
+                    clicked => {
+                        root.move_mode = AntiDuplState.path_menu_kind;
+                        group_popup.show();
+                        main_popup.close();
+                    }
+                }
+                if AntiDuplState.path_menu_kind == 0 : Button {
+                    text: Translations.antidupl_path_menu_remove;
+                    height: root.item_height;
+                    clicked => {
+                        AntiDuplCallabler.remove_selected_from_group();
+                        main_popup.close();
+                    }
+                }
+                if AntiDuplState.path_menu_kind == 1 : Button {
+                    text: Translations.antidupl_path_menu_delete_group;
+                    height: root.item_height;
+                    clicked => {
+                        AntiDuplCallabler.delete_path_group(AntiDuplState.path_menu_group_row);
+                        main_popup.close();
+                    }
+                }
+            }
+        }
+    }
+
+    group_popup := PopupWindow {
+        x: root.menu_x;
+        y: root.menu_y;
+        width: root.menu_width;
+        height: root.group_height;
+        close-policy: PopupClosePolicy.close-on-click-outside;
+
+        ContextMenuFrame {
+            width: parent.width;
+            height: parent.height;
+
+            VerticalLayout {
+                Button {
+                    text: Translations.antidupl_path_menu_back;
+                    height: root.item_height;
+                    clicked => {
+                        main_popup.show();
+                        group_popup.close();
+                    }
+                }
+                ListView {
+                    height: root.group_list_height;
+                    for name[idx] in AntiDuplState.path_group_target_names : Button {
+                        text: name;
+                        height: root.item_height;
+                        clicked => {
+                            if (root.move_mode == 0) {
+                                AntiDuplCallabler.move_selected_to_group(idx);
+                            } else {
+                                AntiDuplCallabler.move_group_paths(AntiDuplState.path_menu_group_row, idx);
+                            }
+                            group_popup.close();
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    show_popup() => {
+        root.move_mode = 0;
+        main_popup.show();
+    }
+}

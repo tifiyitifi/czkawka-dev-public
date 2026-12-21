@@ -8,6 +8,9 @@ TestSuite*
 *.snap
 flatpak/
 *.zip
+*.7z
+*.apk
+/dist/
 *.zst
 *.profraw
 *.profdata
@@ -29,6 +32,9 @@ misc/*/.idea
 benchmarks
 TestFiles
 *.txt
+!script/local-gate-deny-list.example.txt
+!upstream-version.txt
+/.ai_tmp/
 .venv
 charts*
 *__pycache__*/
@@ -54,5 +60,3 @@ cedinia/ui/fonts
 tmp/
 test/
 temp/
-core.[0-9]*
-binaries/

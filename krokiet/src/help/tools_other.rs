@@ -13,11 +13,7 @@ fn invalid_symlinks_overview() -> HelpTab {
 }
 
 pub(super) fn invalid_symlinks() -> HelpSection {
-    tool_section(
-        flk!("tool_invalid_symlinks"),
-        ActiveTab::InvalidSymlinks,
-        vec![invalid_symlinks_overview()],
-    )
+    tool_section(flk!("tool_invalid_symlinks"), ActiveTab::InvalidSymlinks, vec![invalid_symlinks_overview()])
 }
 
 fn bad_extensions_overview() -> HelpTab {
@@ -33,11 +29,7 @@ fn bad_extensions_overview() -> HelpTab {
 }
 
 pub(super) fn bad_extensions() -> HelpSection {
-    tool_section(
-        flk!("tool_bad_extensions"),
-        ActiveTab::BadExtensions,
-        vec![bad_extensions_overview()],
-    )
+    tool_section(flk!("tool_bad_extensions"), ActiveTab::BadExtensions, vec![bad_extensions_overview()])
 }
 
 fn bad_names_overview() -> HelpTab {
@@ -74,11 +66,7 @@ fn exif_remover_overview() -> HelpTab {
 }
 
 pub(super) fn exif_remover() -> HelpSection {
-    tool_section(
-        flk!("tool_exif_remover"),
-        ActiveTab::ExifRemover,
-        vec![exif_remover_overview()],
-    )
+    tool_section(flk!("tool_exif_remover"), ActiveTab::ExifRemover, vec![exif_remover_overview()])
 }
 
 fn video_optimizer_overview() -> HelpTab {
@@ -95,9 +83,5 @@ fn video_optimizer_overview() -> HelpTab {
 }
 
 pub(super) fn video_optimizer() -> HelpSection {
-    tool_section(
-        flk!("tool_video_optimizer"),
-        ActiveTab::VideoOptimizer,
-        vec![video_optimizer_overview()],
-    )
+    tool_section(flk!("tool_video_optimizer"), ActiveTab::VideoOptimizer, vec![video_optimizer_overview()])
 }

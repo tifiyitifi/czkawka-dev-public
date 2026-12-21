@@ -1,12 +1,8 @@
-use std::{
-    fs,
-    io::{BufReader, BufWriter},
-    path::Path,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
-};
+use std::fs;
+use std::io::{BufReader, BufWriter};
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use bincode::Options;
 use crossbeam_channel::Sender;
@@ -15,26 +11,24 @@ use log::{debug, error};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::{
-    common::{
-        cache::{
-            CACHE_BROKEN_FILES_VERSION, CACHE_CLEANING_INTERVAL_SECONDS, CACHE_DUPLICATE_PREHASH_VERSION,
-            CACHE_DUPLICATE_VERSION, CACHE_EXIF_VERSION, CACHE_IMAGE_VERSION, CACHE_VERSION,
-            CACHE_VIDEO_OPTIMIZE_VERSION, CACHE_VIDEO_VERSION, CLEANING_TIMESTAMPS_FILE, MEMORY_LIMIT,
-        },
-        config_cache_path::get_config_cache_path,
-        traits::ResultEntry,
-    },
-    tools::{
-        broken_files::BrokenEntry,
-        duplicate::DuplicateEntry,
-        exif_remover::ExifEntry,
-        same_music::MusicEntry,
-        similar_images::ImagesEntry,
-        similar_videos::VideosEntry,
-        video_optimizer::{VideoCropEntry, VideoTranscodeEntry},
-    },
+use crate::common::cache::{
+    CACHE_BROKEN_FILES_VERSION, CACHE_CLEANING_INTERVAL_SECONDS, CACHE_DUPLICATE_PREHASH_VERSION, CACHE_DUPLICATE_VERSION, CACHE_EXIF_VERSION, CACHE_IMAGE_VERSION, CACHE_VERSION,
+    CACHE_VIDEO_OPTIMIZE_VERSION, CACHE_VIDEO_VERSION, CLEANING_TIMESTAMPS_FILE, MEMORY_LIMIT,
 };
+use crate::common::config_cache_path::get_config_cache_path;
+use crate::common::traits::ResultEntry;
+use crate::tools::broken_files::BrokenEntry;
+use crate::tools::duplicate::DuplicateEntry;
+use crate::tools::exif_remover::ExifEntry;
+// fork: images-with-qr
+use crate::tools::images_with_qr::ImagesWithQrEntry;
+use crate::tools::images_with_qr::archive_cache::CachedArchive;
+use crate::tools::same_music::MusicEntry;
+use crate::tools::similar_images::ImagesEntry;
+// fork: similar-images-antidupl
+use crate::tools::similar_images_antidupl::SimilarImagesAntiDuplEntry;
+use crate::tools::similar_videos::VideosEntry;
+use crate::tools::video_optimizer::{VideoCropEntry, VideoTranscodeEntry};
 
 #[derive(Debug, Clone, Default)]
 pub struct CacheCleaningStatistics {
@@ -92,16 +86,9 @@ pub(crate) fn should_clean_cache(cache_file_name: &str) -> bool {
         }
     };
 
-    let current_time = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs();
+    let current_time = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs();
 
-    if let Some(timestamp) = cleaning_timestamps
-        .timestamps
-        .iter()
-        .find(|t| t.cache_file_name == cache_file_name)
-    {
+    if let Some(timestamp) = cleaning_timestamps.timestamps.iter().find(|t| t.cache_file_name == cache_file_name) {
         let time_since_last_cleaning = current_time.saturating_sub(timestamp.last_cleaned_timestamp);
         if time_since_last_cleaning < *CACHE_CLEANING_INTERVAL_SECONDS {
             debug!(
@@ -121,39 +108,23 @@ pub(crate) fn should_clean_cache(cache_file_name: &str) -> bool {
     true
 }
 
-// Scans of different tools run in parallel and each one updates the same timestamps file
-static TIMESTAMPS_FILE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
 pub(crate) fn update_cleaning_timestamp(cache_file_name: &str) {
-    let _guard = TIMESTAMPS_FILE_LOCK
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let Some(timestamps_file) = get_timestamps_file_path() else {
         return;
     };
 
     let mut cleaning_timestamps = if let Ok(content) = fs::read_to_string(&timestamps_file) {
         serde_json::from_str::<CleaningTimestamps>(&content).unwrap_or_else(|e| {
-            error!(
-                "Failed to parse cleaning timestamps file \"{}\" content - {e:?}",
-                timestamps_file.to_string_lossy()
-            );
+            error!("Failed to parse cleaning timestamps file \"{}\" content - {e:?}", timestamps_file.to_string_lossy());
             CleaningTimestamps { timestamps: Vec::new() }
         })
     } else {
         CleaningTimestamps { timestamps: Vec::new() }
     };
 
-    let current_time = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs();
+    let current_time = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs();
 
-    if let Some(timestamp) = cleaning_timestamps
-        .timestamps
-        .iter_mut()
-        .find(|t| t.cache_file_name == cache_file_name)
-    {
+    if let Some(timestamp) = cleaning_timestamps.timestamps.iter_mut().find(|t| t.cache_file_name == cache_file_name) {
         timestamp.last_cleaned_timestamp = current_time;
     } else {
         cleaning_timestamps.timestamps.push(SingleCleaningTimestamp {
@@ -163,15 +134,8 @@ pub(crate) fn update_cleaning_timestamp(cache_file_name: &str) {
     }
 
     if let Ok(serialized) = serde_json::to_string_pretty(&cleaning_timestamps) {
-        let temporary_file = timestamps_file.with_extension("json.tmp");
-        // Rename keeps concurrent readers from seeing a half written file
-        if let Err(e) =
-            fs::write(&temporary_file, serialized).and_then(|()| fs::rename(&temporary_file, &timestamps_file))
-        {
-            error!(
-                "Failed to write cleaning timestamps to file {}: {e}",
-                timestamps_file.to_string_lossy()
-            );
+        if let Err(e) = fs::write(&timestamps_file, serialized) {
+            error!("Failed to write cleaning timestamps to file {}: {e}", timestamps_file.to_string_lossy());
         }
     } else {
         error!("Failed to serialize cleaning timestamps");
@@ -184,6 +148,12 @@ enum CacheType {
     MusicTags,
     MusicFingerprints,
     SimilarImages,
+    // fork: similar-images-antidupl
+    SimilarImagesAntiDupl,
+    // fork: images-with-qr
+    ImagesWithQr,
+    // fork: images-with-qr
+    ImagesWithQrArchives,
     SimilarVideos,
     BrokenFiles,
     ExifRemover,
@@ -194,8 +164,7 @@ enum CacheType {
 impl CacheType {
     fn from_filename(filename: &str) -> Option<Self> {
         if filename.starts_with("cache_duplicates_")
-            && ((filename.contains("_prehash_")
-                && filename.ends_with(&format!("_{CACHE_DUPLICATE_PREHASH_VERSION}.bin")))
+            && ((filename.contains("_prehash_") && filename.ends_with(&format!("_{CACHE_DUPLICATE_PREHASH_VERSION}.bin")))
                 || (!filename.contains("_prehash_") && filename.ends_with(&format!("_{CACHE_DUPLICATE_VERSION}.bin"))))
         {
             Some(Self::Duplicates)
@@ -203,13 +172,18 @@ impl CacheType {
             Some(Self::MusicTags)
         } else if filename == format!("cache_same_music_fingerprints_{CACHE_VERSION}.bin") {
             Some(Self::MusicFingerprints)
-        } else if filename.starts_with("cache_similar_images_")
-            && filename.ends_with(&format!("_{CACHE_IMAGE_VERSION}.bin"))
-        {
+        } else if filename.starts_with("cache_similar_images_antidupl_") && filename.ends_with(".bin") {
+            // fork: similar-images-antidupl
+            Some(Self::SimilarImagesAntiDupl)
+        } else if filename.starts_with("cache_images_with_qr_archives_") && filename.ends_with(".bin") {
+            // fork: images-with-qr
+            Some(Self::ImagesWithQrArchives)
+        } else if filename.starts_with("cache_images_with_qr_") && filename.ends_with(".bin") {
+            // fork: images-with-qr
+            Some(Self::ImagesWithQr)
+        } else if filename.starts_with("cache_similar_images_") && filename.ends_with(&format!("_{CACHE_IMAGE_VERSION}.bin")) {
             Some(Self::SimilarImages)
-        } else if filename.starts_with(&format!("cache_similar_videos_{CACHE_VIDEO_VERSION}__"))
-            && filename.ends_with(".bin")
-        {
+        } else if filename.starts_with(&format!("cache_similar_videos_{CACHE_VIDEO_VERSION}__")) && filename.ends_with(".bin") {
             Some(Self::SimilarVideos)
         } else if filename == format!("cache_broken_files_{CACHE_BROKEN_FILES_VERSION}.bin") {
             Some(Self::BrokenFiles)
@@ -217,9 +191,7 @@ impl CacheType {
             Some(Self::ExifRemover)
         } else if filename == format!("cache_video_transcode_{CACHE_VIDEO_OPTIMIZE_VERSION}.bin") {
             Some(Self::VideoTranscode)
-        } else if filename.starts_with(&format!("cache_video_crop_{CACHE_VIDEO_OPTIMIZE_VERSION}_"))
-            && filename.ends_with(".bin")
-        {
+        } else if filename.starts_with(&format!("cache_video_crop_{CACHE_VIDEO_OPTIMIZE_VERSION}_")) && filename.ends_with(".bin") {
             Some(Self::VideoCrop)
         } else {
             None
@@ -228,10 +200,7 @@ impl CacheType {
 }
 
 #[fun_time(message = "clean_all_cache_files", level = "debug")]
-pub fn clean_all_cache_files(
-    stop_flag: &Arc<AtomicBool>,
-    cache_progress_sender: Option<&Sender<CacheProgressCleaning>>,
-) -> Result<CacheCleaningStatistics, String> {
+pub fn clean_all_cache_files(stop_flag: &Arc<AtomicBool>, cache_progress_sender: Option<&Sender<CacheProgressCleaning>>) -> Result<CacheCleaningStatistics, String> {
     let mut stats = CacheCleaningStatistics::default();
 
     let Some(config_cache_path) = get_config_cache_path() else {
@@ -240,8 +209,7 @@ pub fn clean_all_cache_files(
 
     let cache_folder = &config_cache_path.cache_folder;
 
-    let entries = fs::read_dir(cache_folder)
-        .map_err(|e| format!("Cannot read cache folder \"{}\": {}", cache_folder.to_string_lossy(), e))?;
+    let entries = fs::read_dir(cache_folder).map_err(|e| format!("Cannot read cache folder \"{}\": {}", cache_folder.to_string_lossy(), e))?;
 
     let cache_files: Vec<_> = entries
         .flatten()
@@ -310,30 +278,17 @@ pub fn clean_all_cache_files(
         all_entries.store(0, Ordering::Relaxed);
 
         let result = match cache_type {
-            CacheType::Duplicates => {
-                clean_cache_file_typed::<DuplicateEntry>(&path, stop_flag, &checked_entries, &all_entries)
-            }
-            CacheType::MusicTags | CacheType::MusicFingerprints => {
-                clean_cache_file_typed::<MusicEntry>(&path, stop_flag, &checked_entries, &all_entries)
-            }
-            CacheType::SimilarImages => {
-                clean_cache_file_typed::<ImagesEntry>(&path, stop_flag, &checked_entries, &all_entries)
-            }
-            CacheType::SimilarVideos => {
-                clean_cache_file_typed::<VideosEntry>(&path, stop_flag, &checked_entries, &all_entries)
-            }
-            CacheType::BrokenFiles => {
-                clean_cache_file_typed::<BrokenEntry>(&path, stop_flag, &checked_entries, &all_entries)
-            }
-            CacheType::ExifRemover => {
-                clean_cache_file_typed::<ExifEntry>(&path, stop_flag, &checked_entries, &all_entries)
-            }
-            CacheType::VideoTranscode => {
-                clean_cache_file_typed::<VideoTranscodeEntry>(&path, stop_flag, &checked_entries, &all_entries)
-            }
-            CacheType::VideoCrop => {
-                clean_cache_file_typed::<VideoCropEntry>(&path, stop_flag, &checked_entries, &all_entries)
-            }
+            CacheType::Duplicates => clean_cache_file_typed::<DuplicateEntry>(&path, stop_flag, &checked_entries, &all_entries),
+            CacheType::MusicTags | CacheType::MusicFingerprints => clean_cache_file_typed::<MusicEntry>(&path, stop_flag, &checked_entries, &all_entries),
+            CacheType::SimilarImages => clean_cache_file_typed::<ImagesEntry>(&path, stop_flag, &checked_entries, &all_entries),
+            CacheType::SimilarImagesAntiDupl => clean_cache_file_typed::<SimilarImagesAntiDuplEntry>(&path, stop_flag, &checked_entries, &all_entries),
+            CacheType::ImagesWithQr => clean_cache_file_typed::<ImagesWithQrEntry>(&path, stop_flag, &checked_entries, &all_entries),
+            CacheType::ImagesWithQrArchives => clean_cache_file_typed::<CachedArchive>(&path, stop_flag, &checked_entries, &all_entries),
+            CacheType::SimilarVideos => clean_cache_file_typed::<VideosEntry>(&path, stop_flag, &checked_entries, &all_entries),
+            CacheType::BrokenFiles => clean_cache_file_typed::<BrokenEntry>(&path, stop_flag, &checked_entries, &all_entries),
+            CacheType::ExifRemover => clean_cache_file_typed::<ExifEntry>(&path, stop_flag, &checked_entries, &all_entries),
+            CacheType::VideoTranscode => clean_cache_file_typed::<VideoTranscodeEntry>(&path, stop_flag, &checked_entries, &all_entries),
+            CacheType::VideoCrop => clean_cache_file_typed::<VideoCropEntry>(&path, stop_flag, &checked_entries, &all_entries),
         };
 
         match result {
@@ -380,9 +335,7 @@ where
     let reader = BufReader::new(file);
 
     let options = bincode::DefaultOptions::new().with_limit(MEMORY_LIMIT);
-    let entries: Vec<T> = options
-        .deserialize_from(reader)
-        .map_err(|e| format!("Cannot deserialize file: {e}"))?;
+    let entries: Vec<T> = options.deserialize_from(reader).map_err(|e| format!("Cannot deserialize file: {e}"))?;
 
     let original_count = entries.len();
 
@@ -461,11 +414,10 @@ where
 
 #[cfg(test)]
 mod tests {
-    use std::{
-        path::PathBuf,
-        sync::{Arc, atomic::AtomicBool},
-        time::UNIX_EPOCH,
-    };
+    use std::path::PathBuf;
+    use std::sync::Arc;
+    use std::sync::atomic::AtomicBool;
+    use std::time::UNIX_EPOCH;
 
     use bincode::Options;
     use serde::{Deserialize, Serialize};
@@ -504,12 +456,7 @@ mod tests {
         let path = dir.join(name);
         fs::write(&path, content).unwrap();
         let metadata = fs::metadata(&path).unwrap();
-        let modified = metadata
-            .modified()
-            .unwrap()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_secs();
+        let modified = metadata.modified().unwrap().duration_since(UNIX_EPOCH).unwrap().as_secs();
         (path, metadata.len(), modified)
     }
 
@@ -552,8 +499,7 @@ mod tests {
         let (modified_path, _, old_modified) = create_test_file(data_dir.path(), "modified.txt", "old content");
         std::thread::sleep(std::time::Duration::from_millis(100));
         fs::write(&modified_path, "new content with different size").unwrap();
-        let (deleted_path, deleted_size, deleted_modified) =
-            create_test_file(data_dir.path(), "deleted.txt", "to be deleted");
+        let (deleted_path, deleted_size, deleted_modified) = create_test_file(data_dir.path(), "deleted.txt", "to be deleted");
         fs::remove_file(&deleted_path).unwrap();
 
         let entries = vec![
@@ -608,8 +554,7 @@ mod tests {
 
         let mut entries = Vec::new();
         for i in 0..ENTRIES_NUMBER {
-            let (path, size, modified) =
-                create_test_file(data_dir.path(), &format!("file_{i}.txt"), &format!("content {i}"));
+            let (path, size, modified) = create_test_file(data_dir.path(), &format!("file_{i}.txt"), &format!("content {i}"));
             entries.push(TestCacheEntry {
                 path,
                 size,
@@ -647,9 +592,7 @@ mod tests {
             Some(CacheType::Duplicates)
         ));
         assert!(matches!(
-            CacheType::from_filename(&format!(
-                "cache_duplicates_hash_prehash_{CACHE_DUPLICATE_PREHASH_VERSION}.bin"
-            )),
+            CacheType::from_filename(&format!("cache_duplicates_hash_prehash_{CACHE_DUPLICATE_PREHASH_VERSION}.bin")),
             Some(CacheType::Duplicates)
         ));
         assert!(matches!(
@@ -663,6 +606,18 @@ mod tests {
         assert!(matches!(
             CacheType::from_filename(&format!("cache_similar_images_8_{CACHE_IMAGE_VERSION}.bin")),
             Some(CacheType::SimilarImages)
+        ));
+        assert!(matches!(
+            CacheType::from_filename("cache_similar_images_antidupl_32_Lanczos3_100.bin"),
+            Some(CacheType::SimilarImagesAntiDupl)
+        ));
+        assert!(matches!(
+            CacheType::from_filename("cache_images_with_qr_8_32_Lanczos3_100.bin"),
+            Some(CacheType::ImagesWithQr)
+        ));
+        assert!(matches!(
+            CacheType::from_filename("cache_images_with_qr_archives_8_32_Lanczos3_Off_1.bin"),
+            Some(CacheType::ImagesWithQrArchives)
         ));
         assert!(matches!(
             CacheType::from_filename(&format!("cache_similar_videos_{CACHE_VIDEO_VERSION}__10.bin")),
@@ -697,11 +652,7 @@ mod tests {
 
         let mut entries = Vec::new();
         for i in 0..5 {
-            let (path, size, modified) = create_test_file(
-                data_dir.path(),
-                &format!("valid_{i}.txt"),
-                &format!("valid content {i}"),
-            );
+            let (path, size, modified) = create_test_file(data_dir.path(), &format!("valid_{i}.txt"), &format!("valid content {i}"));
             entries.push(TestCacheEntry {
                 path,
                 size,

@@ -6,14 +6,17 @@ core_similarity_medium = 中等
 core_similarity_small = 小
 core_similarity_very_small = 非常小
 core_similarity_minimal = 最小
+
 core_cannot_open_dir = 無法開啟目錄 { $dir }，原因是 { $reason }
 core_cannot_read_entry_dir = 無法讀取目錄 { $dir } 中的項目，原因是 { $reason }
 core_cannot_read_metadata_dir = 無法讀取目錄 { $dir } 的中繼資料，原因是 { $reason }
 core_cannot_read_metadata_file = 無法讀取檔案 { $file } 的中繼資料，原因：{ $reason }
+core_skipping_non_utf8_path = 跳過路徑不是有效 UTF-8 的檔案：{ $path }
 core_file_modified_before_epoch = 檔案 { $name } 的修改時間似乎早於 Unix 紀元
 core_folder_modified_before_epoch = 資料夾 { $name } 的修改時間似乎早於 Unix 紀元
 core_file_no_modification_date = 無法取得檔案 { $name } 的修改日期，原因是 { $reason }
 core_folder_no_modification_date = 無法取得資料夾 { $name } 的修改日期，原因是 { $reason }
+
 core_cannot_start_scan_no_included_paths = 無法開始掃描，因為沒有包含的路徑
 core_skip_exist_check_all_included_paths_nonexistent = 無法開始掃描，因為所有包含的路徑都不存在
 core_missing_no_chosen_included_path = 未選擇任何有效的包含路徑(排除路徑可能已排除所有包含路徑)
@@ -23,20 +26,28 @@ core_must_be_directory_or_file = 提供的路徑必須指向一個有效的目�
 core_excluded_paths_pointless_slash = 排除 / 沒有意義，因為這樣會導致不掃描任何檔案
 core_paths_unable_to_get_device_id = 無法從資料夾 { $path } 取得裝置 ID
 core_excluded_items_wildcard_required = 排除項目警告：表達式中需要使用萬用符號 *，已忽略 { $expression }
+
 core_needs_allowed_extensions_limited_by_tool = 當此工具支援的副檔名({ $extensions })全部被排除在掃描之外時，無法開始掃描
 core_needs_allowed_extensions = 當所有副檔名都已從掃描中排除時，無法開始掃描
 core_needs_to_set_at_least_one_broken_option = 當未設定任何「損壞」選項以供掃描時，無法開始掃描
 core_needs_to_set_at_least_one_bad_name_option = 當未設定任何「不良名稱」選項以供掃描時，無法開始掃描
+
 core_ffmpeg_not_found = 無法找到正確的 FFmpeg 或 FFprobe 安裝。這些是必須手動安裝的外部程式。
 core_ffmpeg_not_found_windows = 請確保 ffmpeg.exe 與 ffprobe.exe 位於 PATH 環境變數中，或直接放在與應用程式執行檔相同的資料夾裡
+core_ffmpeg_missing_programs = 缺少程式：{ $programs }
+
 core_invalid_symlink_infinite_recursion = 無限遞迴
 core_invalid_symlink_non_existent_destination = 目標檔案不存在
+
 core_messages_limit_reached_characters = 訊息數量超過設定的上限({ $current }/{ $limit } 個字元)，因此輸出已被截斷。若要閱讀完整輸出，請在設定中停用限制選項。
 core_messages_limit_reached_lines = 訊息數量超過設定的上限({ $current }/{ $limit } 行)，因此輸出已被截斷。若要閱讀完整輸出，請在設定中停用限制選項。
+
 core_error_moving_to_trash = 移動"{ $file }"到垃圾桶時出現錯誤：{ $error }
 core_error_removing = 移除"{ $file }"時發生錯誤：{ $error }
 core_hardlink_unsupported_filesystem = 位於 "{ $path }" 的檔案系統不支援硬連結 ({ $reason })
+
 core_no_similarity_method_selected = 無法找到沒有選擇相似度方法的類似音樂檔案
+
 core_failed_to_spawn_command = 無法啟動命令：{ $reason }
 core_failed_to_check_process_status = 無法檢查處理程序狀態：{ $reason }
 core_failed_to_wait_for_process = 無法等待處理程序結束：{ $reason }
@@ -55,6 +66,7 @@ core_unable_check_hash_of_file = 無法檢查檔案 "{ $file }" 的雜湊，原�
 core_error_checking_hash_of_file = 檢查檔案 "{ $file }" 的雜湊時發生錯誤，原因：{ $reason }
 core_image_zero_dimensions = 圖片具有零寬度或高度 "{ $path }"
 core_image_open_failed = 無法開啟圖片檔案 "{ $path }": { $reason }
+core_qr_decoder_failed = 處理影像檔案“{ $path }”時二維碼解碼失敗
 core_not_directory_remove = 嘗試移除 "{ $path }"，但它不是目錄
 core_cannot_read_directory = 無法讀取目錄 "{ $path }"
 core_cannot_read_entry_from_directory = 無法從目錄 "{ $path }" 讀取資料
@@ -77,6 +89,36 @@ core_failed_to_extract_frame_at_seek_time = 無法從 "{ $file }" 擷取第 { $t
 core_video_file_does_not_exist = 影片檔案不存在(可能已在掃描期間或後續步驟中被移除)："{ $path }"
 core_image_too_large = 圖片太大 ({ $width }x{ $height }) - 超過支援 { $max } 像素
 core_image_file_too_large = 圖片檔案過大 ({ $size } 位元組) - 超出 {{ $limit }} MB 的限制
+# fork: images-with-qr
+core_qr_archive_open_failed = 無法開啟壓縮包“{ $path }”：{ $reason }
+core_qr_archive_duplicate_names = 壓縮包“{ $path }”包含重複的條目名稱，無法安全地列出或重寫
+core_qr_archive_entry_failed = 無法讀取壓縮包“{ $path }”中的條目：{ $reason }
+core_qr_archive_entry_limit = 壓縮包“{ $path }”中的影像條目超過 { $limit } 個，其餘將被跳過
+core_qr_archive_size_limit = 壓縮包“{ $path }”解壓後的影像超過 { $limit } MB，其餘將被跳過
+core_qr_archive_member_read_failed = 無法從壓縮包“{ $path }”讀取“{ $member }”：{ $reason }
+core_qr_archive_member_changed = 壓縮包“{ $path }”在掃描後發生變化，無法讀取“{ $member }”
+core_qr_archive_member_too_large = 壓縮包“{ $path }”中的影像“{ $member }”大於 { $limit } MB
+core_qr_archive_member_without_crc = 壓縮包“{ $path }”中的條目“{ $member }”未儲存 CRC32，無法驗證
+core_qr_archive_member_encrypted = 壓縮包“{ $path }”中的條目“{ $member }”已加密，將被跳過
+core_qr_archive_convert_same_name = 壓縮包“{ $path }”轉換後的名稱相同，請先重新命名來源壓縮包
+core_qr_archive_convert_target_exists = 轉換目標“{ $path }”已存在
+core_qr_archive_convert_target_missing = “{ $path }”的移除計畫沒有轉換目標
+core_qr_archive_convert_unsafe_name = 條目“{ $member }”的名稱無法安全地儲存在 ZIP 壓縮包中
+core_qr_archive_preview_failed = 無法寫入預覽檔案“{ $path }”：{ $reason }
+core_qr_archive_remove_empty_selection = 請至少選擇一張要從壓縮包中移除的影像
+core_qr_archive_remove_conflicting_selection = 壓縮包“{ $path }”中有兩個不同條目指向同一位置（“{ $member }”）
+core_qr_archive_remove_archive_missing = 無法使用壓縮包“{ $path }”：{ $reason }
+core_qr_archive_remove_archive_changed = 壓縮包“{ $path }”在掃描後發生變化，請重新掃描
+core_qr_archive_remove_member_changed = 壓縮包“{ $path }”中的條目“{ $member }”在掃描後發生變化：{ $reason }
+core_qr_archive_remove_read_only = 壓縮包“{ $path }”是唯讀的
+core_qr_archive_remove_write_failed = 無法寫入重寫後的壓縮包“{ $path }”：{ $reason }
+core_qr_archive_remove_verify_failed = 重寫後的壓縮包“{ $path }”驗證失敗：{ $reason }
+core_qr_archive_remove_swap_failed = 無法替換壓縮包“{ $path }”：{ $reason }
+core_qr_archive_remove_trash_failed = 無法將“{ $path }”移到資源回收筒：{ $reason }
+core_qr_archive_remove_restore_failed = 無法從備份恢復壓縮包“{ $path }”：{ $reason }
+core_qr_archive_remove_journal_failed = 無法更新恢復日誌“{ $path }”：{ $reason }
+core_qr_archive_remove_not_enough_space = “{ $path }”的可用空間不足：重寫大約需要 { $needed }，但只有 { $available } 可用
+core_qr_archive_remove_free_space_check_failed = 無法檢查“{ $path }”的可用空間：{ $reason }
 core_failed_to_get_video_metadata = 無法取得檔案 "{ $file }" 的影片元資料：{ $reason }
 core_failed_to_get_video_codec = 無法取得檔案 "{ $file }" 的影片編碼格式
 core_failed_to_get_video_duration = 無法取得檔案 "{ $file }" 的影片長度
@@ -124,6 +166,8 @@ stage_loading_exif_cache = 載入 EXIF 快取
 stage_saving_exif_cache = 儲存 EXIF 快取
 # Per-tool work stages - items_stats holds "checked/total", size_stats holds the byte sizes
 stage_hiding_links = 隱藏硬連結 { $items_stats }
+# fork: images-with-qr
+stage_scanning_archives = 正在掃描 { $items_stats } 個壓縮包
 stage_analyzed_partial_hash = 已分析 { $items_stats } 個檔案的部分雜湊（{ $size_stats }）
 stage_analyzed_full_hash = 已分析 { $items_stats } 個檔案的完整雜湊（{ $size_stats }）
 stage_checked_tags = 已檢查 { $items_stats } 的標籤
@@ -131,6 +175,7 @@ stage_compared_tags = 已比對 { $items_stats } 的標籤
 stage_checked_content = 已檢查 { $items_stats } 的內容（{ $size_stats }）
 stage_compared_content = 已比對 { $items_stats } 的內容
 stage_hashed_images = 已雜湊 { $items_stats } 張圖像（{ $size_stats }）
+stage_decoded_qr_and_hashed_images = 已解碼二維碼併為 { $items_stats } 張影像計算雜湊（{ $size_stats }）
 stage_compared_image_hashes = 已比對 { $items_stats } 的圖像雜湊
 stage_hashed_videos = 已雜湊 { $items_stats } 個影片
 stage_created_thumbnails = 已為 { $items_stats } 個影片建立縮圖
@@ -154,3 +199,6 @@ stage_optimizing_videos = 已最佳化 { $items_stats } 部影片({ $size_stats 
 stage_optimizing_no_size_videos = 已最佳化 { $items_stats } 部影片
 stage_cleaning_exif = 清除 { $items_stats } 檔案的 EXIF 資訊 ({ $size_stats })
 stage_cleaning_no_size_exif = 清除 { $items_stats } 檔案的 EXIF 資料
+# fork: images-with-qr
+stage_removing_archive_members = 正在重寫 { $items_stats } 個壓縮包（{ $size_stats }）
+stage_removing_archive_members_no_size = 正在重寫 { $items_stats } 個壓縮包

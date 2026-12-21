@@ -3,39 +3,32 @@ pub mod core;
 mod tests;
 pub mod traits;
 
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::fmt::Debug;
 #[cfg(target_family = "unix")]
 use std::fs;
+use std::fs::File;
+use std::hash::Hasher;
+use std::io::SeekFrom;
+use std::io::prelude::*;
 #[cfg(target_family = "unix")]
 use std::os::unix::fs::MetadataExt;
-use std::{
-    cell::RefCell,
-    collections::BTreeMap,
-    fmt::Debug,
-    fs::File,
-    hash::Hasher,
-    io::{SeekFrom, prelude::*},
-    path::{Path, PathBuf},
-    sync::{
-        Arc,
-        atomic::{AtomicBool, AtomicU64, Ordering},
-    },
-    time::Duration,
-};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::Duration;
 
 use indexmap::IndexSet;
 use serde::{Deserialize, Serialize};
 use static_assertions::const_assert;
 use xxhash_rust::xxh3::Xxh3;
 
-use crate::{
-    common::{
-        model::{CheckingMethod, FileEntry, HashType},
-        progress_stop_handler::check_if_stop_received,
-        tool_data::CommonToolData,
-        traits::ResultEntry,
-    },
-    flc,
-};
+use crate::common::model::{CheckingMethod, FileEntry, HashType};
+use crate::common::progress_stop_handler::check_if_stop_received;
+use crate::common::tool_data::CommonToolData;
+use crate::common::traits::ResultEntry;
+use crate::flc;
 
 pub const PREHASHING_BUFFER_SIZE: u64 = 4 * 1024;
 pub const THREAD_BUFFER_SIZE: usize = 2 * 1024 * 1024;
@@ -74,7 +67,7 @@ impl FileEntry {
     }
 }
 
-#[derive(Default, Clone, Copy)]
+#[derive(Default, Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Info {
     pub number_of_groups_by_size: usize,
     pub number_of_duplicated_files_by_size: usize,
@@ -209,9 +202,7 @@ impl DuplicateFinder {
         self.common_data.use_reference_folders
     }
 
-    pub fn get_files_with_identical_hashes_referenced(
-        &self,
-    ) -> &BTreeMap<u64, Vec<(DuplicateEntry, Vec<DuplicateEntry>)>> {
+    pub fn get_files_with_identical_hashes_referenced(&self) -> &BTreeMap<u64, Vec<(DuplicateEntry, Vec<DuplicateEntry>)>> {
         &self.files_with_identical_hashes_referenced
     }
 
@@ -223,20 +214,152 @@ impl DuplicateFinder {
         &self.files_with_identical_size_referenced
     }
 
-    pub fn get_files_with_identical_size_names_referenced(
-        &self,
-    ) -> &BTreeMap<(u64, String), (DuplicateEntry, Vec<DuplicateEntry>)> {
+    pub fn get_files_with_identical_size_names_referenced(&self) -> &BTreeMap<(u64, String), (DuplicateEntry, Vec<DuplicateEntry>)> {
         &self.files_with_identical_size_names_referenced
     }
 }
 
-pub(crate) fn hash_calculation_limit(
-    buffer: &mut [u8],
-    file_entry: &DuplicateEntry,
-    hash_type: HashType,
-    limit: u64,
-    size_counter: &Arc<AtomicU64>,
-) -> Result<String, String> {
+// fork: session - a serializable snapshot of the duplicate results, used to reopen the last scan.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct SavedGroup {
+    pub reference: Option<DuplicateEntry>,
+    pub items: Vec<DuplicateEntry>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct SavedResults {
+    pub check_method: CheckingMethod,
+    pub use_reference: bool,
+    pub information: Info,
+    pub groups: Vec<SavedGroup>,
+}
+
+impl DuplicateFinder {
+    pub fn saved_results(&self) -> SavedResults {
+        let check_method = self.params.check_method;
+        let use_reference = self.get_use_reference();
+        let mut groups = Vec::new();
+        if use_reference {
+            match check_method {
+                CheckingMethod::Name => {
+                    groups.extend(self.files_with_identical_names_referenced.values().map(|(reference, items)| SavedGroup {
+                        reference: Some(reference.clone()),
+                        items: items.clone(),
+                    }));
+                }
+                CheckingMethod::SizeName => {
+                    groups.extend(self.files_with_identical_size_names_referenced.values().map(|(reference, items)| SavedGroup {
+                        reference: Some(reference.clone()),
+                        items: items.clone(),
+                    }));
+                }
+                CheckingMethod::Size => {
+                    groups.extend(self.files_with_identical_size_referenced.values().map(|(reference, items)| SavedGroup {
+                        reference: Some(reference.clone()),
+                        items: items.clone(),
+                    }));
+                }
+                CheckingMethod::Hash => {
+                    groups.extend(self.files_with_identical_hashes_referenced.values().flatten().map(|(reference, items)| SavedGroup {
+                        reference: Some(reference.clone()),
+                        items: items.clone(),
+                    }));
+                }
+                _ => {}
+            }
+        } else {
+            match check_method {
+                CheckingMethod::Name => {
+                    groups.extend(self.files_with_identical_names.values().map(|items| SavedGroup {
+                        reference: None,
+                        items: items.clone(),
+                    }));
+                }
+                CheckingMethod::SizeName => {
+                    groups.extend(self.files_with_identical_size_names.values().map(|items| SavedGroup {
+                        reference: None,
+                        items: items.clone(),
+                    }));
+                }
+                CheckingMethod::Size => {
+                    groups.extend(self.files_with_identical_size.values().map(|items| SavedGroup {
+                        reference: None,
+                        items: items.clone(),
+                    }));
+                }
+                CheckingMethod::Hash => {
+                    groups.extend(self.files_with_identical_hashes.values().flatten().map(|items| SavedGroup {
+                        reference: None,
+                        items: items.clone(),
+                    }));
+                }
+                _ => {}
+            }
+        }
+        SavedResults {
+            check_method,
+            use_reference,
+            information: self.information,
+            groups,
+        }
+    }
+
+    pub fn from_saved_results(params: DuplicateFinderParameters, saved: SavedResults) -> Self {
+        let mut tool = Self::new(params);
+        tool.common_data.use_reference_folders = saved.use_reference;
+        tool.information = saved.information;
+        for group in saved.groups {
+            let first = group.reference.as_ref().or_else(|| group.items.first());
+            let Some(first) = first else { continue };
+            match (saved.check_method, saved.use_reference) {
+                (CheckingMethod::Name, false) => {
+                    tool.files_with_identical_names.insert(file_name(first), group.items);
+                }
+                (CheckingMethod::SizeName, false) => {
+                    tool.files_with_identical_size_names.insert((first.size, file_name(first)), group.items);
+                }
+                (CheckingMethod::Size, false) => {
+                    tool.files_with_identical_size.insert(first.size, group.items);
+                }
+                (CheckingMethod::Hash, false) => {
+                    tool.files_with_identical_hashes.entry(first.size).or_default().push(group.items);
+                }
+                (CheckingMethod::Name, true) => {
+                    if let Some(reference) = group.reference {
+                        tool.files_with_identical_names_referenced.insert(file_name(&reference), (reference, group.items));
+                    }
+                }
+                (CheckingMethod::SizeName, true) => {
+                    if let Some(reference) = group.reference {
+                        tool.files_with_identical_size_names_referenced
+                            .insert((reference.size, file_name(&reference)), (reference, group.items));
+                    }
+                }
+                (CheckingMethod::Size, true) => {
+                    if let Some(reference) = group.reference {
+                        tool.files_with_identical_size_referenced.insert(reference.size, (reference, group.items));
+                    }
+                }
+                (CheckingMethod::Hash, true) => {
+                    if let Some(reference) = group.reference {
+                        tool.files_with_identical_hashes_referenced
+                            .entry(reference.size)
+                            .or_default()
+                            .push((reference, group.items));
+                    }
+                }
+                _ => {}
+            }
+        }
+        tool
+    }
+}
+
+fn file_name(entry: &DuplicateEntry) -> String {
+    entry.path.file_name().map(|name| name.to_string_lossy().to_string()).unwrap_or_default()
+}
+
+pub(crate) fn hash_calculation_limit(buffer: &mut [u8], file_entry: &DuplicateEntry, hash_type: HashType, limit: u64, size_counter: &Arc<AtomicU64>) -> Result<String, String> {
     // Reads up to `limit` bytes from the start and up to `limit` from the end into one hasher.
     // When the head and tail would overlap (size <= 2*limit) the whole file is read in a single pass.
     const_assert!(PREHASHING_BUFFER_SIZE * 2 <= THREAD_BUFFER_SIZE as u64);
@@ -259,13 +382,7 @@ pub(crate) fn hash_calculation_limit(
         #[expect(clippy::indexing_slicing)] // Safe: size <= 2 * limit <= buffer size
         let n = match read_filling(&mut file_handler, &mut buffer[..file_entry.size as usize]) {
             Ok(t) => t,
-            Err(e) => {
-                return Err(flc!(
-                    "core_error_checking_hash_of_file",
-                    file = file_entry.path.to_string_lossy(),
-                    reason = e.to_string()
-                ));
-            }
+            Err(e) => return Err(flc!("core_error_checking_hash_of_file", file = file_entry.path.to_string_lossy(), reason = e.to_string())),
         };
         #[expect(clippy::indexing_slicing)] // Safe: n <= size <= buffer size
         hasher.update(&buffer[..n]);
@@ -275,13 +392,7 @@ pub(crate) fn hash_calculation_limit(
         #[expect(clippy::indexing_slicing)] // Safe: limit <= PREHASHING_BUFFER_SIZE <= buffer size / 2
         let n = match read_filling(&mut file_handler, &mut buffer[..limit as usize]) {
             Ok(t) => t,
-            Err(e) => {
-                return Err(flc!(
-                    "core_error_checking_hash_of_file",
-                    file = file_entry.path.to_string_lossy(),
-                    reason = e.to_string()
-                ));
-            }
+            Err(e) => return Err(flc!("core_error_checking_hash_of_file", file = file_entry.path.to_string_lossy(), reason = e.to_string())),
         };
         #[expect(clippy::indexing_slicing)] // Safe: n <= limit <= buffer size / 2
         hasher.update(&buffer[..n]);
@@ -290,22 +401,12 @@ pub(crate) fn hash_calculation_limit(
         // Read the last `limit` bytes from the end of the file
         let tail_offset = file_entry.size - limit;
         if let Err(e) = file_handler.seek(SeekFrom::Start(tail_offset)) {
-            return Err(flc!(
-                "core_error_checking_hash_of_file",
-                file = file_entry.path.to_string_lossy(),
-                reason = e.to_string()
-            ));
+            return Err(flc!("core_error_checking_hash_of_file", file = file_entry.path.to_string_lossy(), reason = e.to_string()));
         }
         #[expect(clippy::indexing_slicing)] // Safe: limit * 2 <= THREAD_BUFFER_SIZE <= buffer size
         let n2 = match read_filling(&mut file_handler, &mut buffer[limit as usize..limit as usize * 2]) {
             Ok(t) => t,
-            Err(e) => {
-                return Err(flc!(
-                    "core_error_checking_hash_of_file",
-                    file = file_entry.path.to_string_lossy(),
-                    reason = e.to_string()
-                ));
-            }
+            Err(e) => return Err(flc!("core_error_checking_hash_of_file", file = file_entry.path.to_string_lossy(), reason = e.to_string())),
         };
         #[expect(clippy::indexing_slicing)] // Safe: n2 <= limit, offset limit <= buffer size / 2
         hasher.update(&buffer[limit as usize..limit as usize + n2]);
@@ -344,11 +445,7 @@ pub fn hash_calculation(
         Ok(t) => t,
         Err(e) => {
             size_counter.fetch_add(file_entry.size, Ordering::Relaxed);
-            return Err(flc!(
-                "core_unable_check_hash_of_file",
-                file = file_entry.path.to_string_lossy(),
-                reason = e.to_string()
-            ));
+            return Err(flc!("core_unable_check_hash_of_file", file = file_entry.path.to_string_lossy(), reason = e.to_string()));
         }
     };
     let hasher = &mut *hash_type.hasher();
@@ -356,13 +453,7 @@ pub fn hash_calculation(
         let n = match file_handler.read(buffer) {
             Ok(0) => break,
             Ok(t) => t,
-            Err(e) => {
-                return Err(flc!(
-                    "core_error_checking_hash_of_file",
-                    file = file_entry.path.to_string_lossy(),
-                    reason = e.to_string()
-                ));
-            }
+            Err(e) => return Err(flc!("core_error_checking_hash_of_file", file = file_entry.path.to_string_lossy(), reason = e.to_string())),
         };
 
         #[expect(clippy::indexing_slicing)] // Safe, because we read only n bytes, which is always <= buffer size
@@ -404,10 +495,12 @@ impl MyHasher for Xxh3 {
 
 #[cfg(test)]
 mod tests2 {
-    use std::{fs::File, io};
+    use std::fs::File;
+    use std::io;
 
     use super::*;
-    use crate::{common::model::FileEntry, tools::duplicate::filter_hard_links};
+    use crate::common::model::FileEntry;
+    use crate::tools::duplicate::filter_hard_links;
 
     #[test]
     fn test_filter_hard_links_empty() {
@@ -422,14 +515,8 @@ mod tests2 {
         let (src, dst) = (dir.path().join("a"), dir.path().join("b"));
         File::create(&src)?;
         fs::hard_link(src.clone(), dst.clone())?;
-        let e1 = FileEntry {
-            path: src,
-            ..Default::default()
-        };
-        let e2 = FileEntry {
-            path: dst,
-            ..Default::default()
-        };
+        let e1 = FileEntry { path: src, ..Default::default() };
+        let e2 = FileEntry { path: dst, ..Default::default() };
         let actual = filter_hard_links(vec![e1.clone(), e2]);
         assert_eq!(vec![e1], actual);
         Ok(())
@@ -441,14 +528,8 @@ mod tests2 {
         let (src, dst) = (dir.path().join("a"), dir.path().join("b"));
         File::create(&src)?;
         File::create(&dst)?;
-        let e1 = FileEntry {
-            path: src,
-            ..Default::default()
-        };
-        let e2 = FileEntry {
-            path: dst,
-            ..Default::default()
-        };
+        let e1 = FileEntry { path: src, ..Default::default() };
+        let e2 = FileEntry { path: dst, ..Default::default() };
         let actual = filter_hard_links(vec![e1.clone(), e2.clone()]);
         assert_eq!(vec![e1, e2], actual);
         Ok(())
@@ -461,10 +542,7 @@ mod tests2 {
         let src = dir.path().join("a");
         let mut file = File::create(&src)?;
         file.write_all(b"aaAAAAAAAAAAAAAAFFFFFFFFFFFFFFFFFFFFGGGGGGGGG")?;
-        let e = DuplicateEntry {
-            path: src,
-            ..Default::default()
-        };
+        let e = DuplicateEntry { path: src, ..Default::default() };
         let size_counter = Arc::new(AtomicU64::new(0));
         let r = hash_calculation(&mut buf, &e, HashType::Blake3, &size_counter, &Arc::default())
             .expect("hash_calculation failed")
@@ -488,10 +566,8 @@ mod tests2 {
         };
         let size_counter_1 = Arc::new(AtomicU64::new(0));
         let size_counter_2 = Arc::new(AtomicU64::new(0));
-        let r1 = hash_calculation_limit(&mut buf, &e, HashType::Blake3, 100, &size_counter_1)
-            .expect("hash_calculation failed");
-        let r2 = hash_calculation_limit(&mut buf, &e, HashType::Blake3, PREHASHING_BUFFER_SIZE, &size_counter_2)
-            .expect("hash_calculation failed");
+        let r1 = hash_calculation_limit(&mut buf, &e, HashType::Blake3, 100, &size_counter_1).expect("hash_calculation failed");
+        let r2 = hash_calculation_limit(&mut buf, &e, HashType::Blake3, PREHASHING_BUFFER_SIZE, &size_counter_2).expect("hash_calculation failed");
         assert_eq!(r1, r2);
 
         assert_eq!(11, size_counter_1.load(Ordering::Relaxed));
@@ -532,10 +608,8 @@ mod tests2 {
         let counter_a = Arc::new(AtomicU64::new(0));
         let counter_b = Arc::new(AtomicU64::new(0));
 
-        let hash_a = hash_calculation_limit(&mut buf, &e_a, HashType::Blake3, PREHASHING_BUFFER_SIZE, &counter_a)
-            .expect("hash_a failed");
-        let hash_b = hash_calculation_limit(&mut buf, &e_b, HashType::Blake3, PREHASHING_BUFFER_SIZE, &counter_b)
-            .expect("hash_b failed");
+        let hash_a = hash_calculation_limit(&mut buf, &e_a, HashType::Blake3, PREHASHING_BUFFER_SIZE, &counter_a).expect("hash_a failed");
+        let hash_b = hash_calculation_limit(&mut buf, &e_b, HashType::Blake3, PREHASHING_BUFFER_SIZE, &counter_b).expect("hash_b failed");
 
         // Hashes must differ: the tail chunk covers the differing last byte.
         assert_ne!(hash_a, hash_b);
@@ -577,10 +651,8 @@ mod tests2 {
         let counter_a = Arc::new(AtomicU64::new(0));
         let counter_b = Arc::new(AtomicU64::new(0));
 
-        let hash_a = hash_calculation_limit(&mut buf, &e_a, HashType::Blake3, PREHASHING_BUFFER_SIZE, &counter_a)
-            .expect("hash_a failed");
-        let hash_b = hash_calculation_limit(&mut buf, &e_b, HashType::Blake3, PREHASHING_BUFFER_SIZE, &counter_b)
-            .expect("hash_b failed");
+        let hash_a = hash_calculation_limit(&mut buf, &e_a, HashType::Blake3, PREHASHING_BUFFER_SIZE, &counter_a).expect("hash_a failed");
+        let hash_b = hash_calculation_limit(&mut buf, &e_b, HashType::Blake3, PREHASHING_BUFFER_SIZE, &counter_b).expect("hash_b failed");
 
         // The middle byte is covered because the whole file is read, so the hashes differ.
         assert_ne!(hash_a, hash_b);
@@ -596,12 +668,8 @@ mod tests2 {
         let dir = tempfile::Builder::new().tempdir()?;
         let mut buf = [0u8; 1 << 10];
         let src = dir.path().join("a");
-        let e = DuplicateEntry {
-            path: src,
-            ..Default::default()
-        };
-        let r = hash_calculation(&mut buf, &e, HashType::Blake3, &Arc::default(), &Arc::default())
-            .expect_err("hash_calculation succeeded");
+        let e = DuplicateEntry { path: src, ..Default::default() };
+        let r = hash_calculation(&mut buf, &e, HashType::Blake3, &Arc::default(), &Arc::default()).expect_err("hash_calculation succeeded");
         assert!(!r.is_empty());
         Ok(())
     }

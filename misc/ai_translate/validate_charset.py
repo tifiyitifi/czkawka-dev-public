@@ -26,6 +26,7 @@ import argparse
 import pathlib
 import sys
 import unicodedata
+from typing import Dict, List, Set, Tuple
 
 from ftl_utils import LANGUAGE_NAMES, find_ftl_file_in_folder, parse_ftl_file
 
@@ -41,7 +42,7 @@ class Colors:
 
 # Script that each language is written in. ASCII Latin is always allowed on top
 # of this (for brand/technical terms), so e.g. "fa" expects Arabic only.
-EXPECTED_SCRIPTS: dict[str, set[str]] = {
+EXPECTED_SCRIPTS: Dict[str, Set[str]] = {
     "ar": {"Arabic"},
     "fa": {"Arabic"},
     "bg": {"Cyrillic"},
@@ -73,7 +74,7 @@ EXPECTED_SCRIPTS: dict[str, set[str]] = {
 }
 
 # (start, end, script) ranges, only needed to classify *letters*.
-_SCRIPT_RANGES: list[tuple[int, int, str]] = [
+_SCRIPT_RANGES: List[Tuple[int, int, str]] = [
     (0x0041, 0x024F, "Latin"),
     (0x0250, 0x02AF, "Latin"),  # IPA extensions
     (0x1E00, 0x1EFF, "Latin"),  # Latin Extended Additional (Vietnamese)
@@ -112,13 +113,13 @@ def script_of_letter(ch: str) -> str:
     return "Other"
 
 
-def find_foreign_chars(value: str, allowed: set[str], source_chars: set[str]) -> dict[str, str]:
+def find_foreign_chars(value: str, allowed: Set[str], source_chars: Set[str]) -> Dict[str, str]:
     """Return {char: script} for every disallowed letter in value.
 
     Letters that also appear in the English source string for the same key are
     ignored - they are intentional examples (e.g. the BadNames hint lists
     "ą, ć, ñ", and some tooltips use "Żołd" as an example)."""
-    bad: dict[str, str] = {}
+    bad: Dict[str, str] = {}
     for ch in value:
         # ASCII letters are always fine (brands / tech terms).
         if ("A" <= ch <= "Z") or ("a" <= ch <= "z"):
@@ -135,7 +136,7 @@ def find_foreign_chars(value: str, allowed: set[str], source_chars: set[str]) ->
     return bad
 
 
-def describe_chars(chars: dict[str, str]) -> str:
+def describe_chars(chars: Dict[str, str]) -> str:
     parts = []
     for ch, script in sorted(chars.items(), key=lambda kv: ord(kv[0])):
         parts.append(f"{ch!r} (U+{ord(ch):04X} {script})")
@@ -143,10 +144,10 @@ def describe_chars(chars: dict[str, str]) -> str:
 
 
 def validate_language_file(
-    lang_file: pathlib.Path, allowed: set[str], base_entries: dict[str, str]
-) -> dict[str, tuple[dict[str, str], str]]:
+    lang_file: pathlib.Path, allowed: Set[str], base_entries: Dict[str, str]
+) -> Dict[str, Tuple[Dict[str, str], str]]:
     entries = parse_ftl_file(lang_file)
-    problems: dict[str, tuple[dict[str, str], str]] = {}
+    problems: Dict[str, Tuple[Dict[str, str], str]] = {}
     for key, value in entries.items():
         source_chars = set(base_entries.get(key, ""))
         bad = find_foreign_chars(value, allowed, source_chars)
@@ -155,7 +156,7 @@ def validate_language_file(
     return problems
 
 
-def validate_i18n_folder(i18n_path: pathlib.Path, target_languages: list[str] | None) -> int:
+def validate_i18n_folder(i18n_path: pathlib.Path, target_languages: List[str] | None) -> int:
     print(f"Charset validation for: {i18n_path}\n")
 
     en_folder = i18n_path / "en"
@@ -166,8 +167,8 @@ def validate_i18n_folder(i18n_path: pathlib.Path, target_languages: list[str] | 
     if target_languages:
         lang_folders = [f for f in lang_folders if f.name in target_languages]
 
-    results: dict[str, dict[str, tuple[dict[str, str], str]]] = {}
-    skipped: list[str] = []
+    results: Dict[str, Dict[str, Tuple[Dict[str, str], str]]] = {}
+    skipped: List[str] = []
 
     for lang_folder in lang_folders:
         lang_code = lang_folder.name

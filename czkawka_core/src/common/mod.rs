@@ -11,6 +11,8 @@ pub mod extensions;
 pub mod ffmpeg_utils;
 pub mod image;
 pub mod image_extensions;
+// fork: image-bridge
+pub mod image_bridge;
 pub mod items;
 pub mod logger;
 pub mod model;
@@ -34,16 +36,13 @@ pub use threads::*;
 
 #[cfg(test)]
 mod test {
+    use std::fs::{File, Metadata, read_dir};
+    use std::io::Write;
     #[cfg(target_family = "unix")]
     use std::os::unix::fs::MetadataExt;
-    use std::{
-        fs,
-        fs::{File, Metadata, read_dir},
-        io,
-        io::Write,
-        path::{Path, PathBuf},
-        time::Duration,
-    };
+    use std::path::{Path, PathBuf};
+    use std::time::Duration;
+    use std::{fs, io};
 
     use tempfile::tempdir;
 
@@ -108,10 +107,7 @@ mod test {
             assert_eq!(metadata.permissions(), fs::metadata(&dst)?.permissions());
             assert_eq!(metadata.modified()?, fs::metadata(&dst)?.modified()?);
 
-            assert_eq!(
-                vec![dst],
-                read_dir(&dir)?.flatten().map(|e| e.path()).collect::<Vec<PathBuf>>()
-            );
+            assert_eq!(vec![dst], read_dir(&dir)?.flatten().map(|e| e.path()).collect::<Vec<PathBuf>>());
         }
 
         // Test 3: Hardlink with content preservation
@@ -316,13 +312,16 @@ mod test {
         }
         let metadata = fs::metadata(&dst)?;
 
-        if make_file_symlink(&src, &dst).is_err() {
-            assert_eq!(fs::read_to_string(&dst)?, "original\n");
-            assert_eq!(metadata.permissions(), fs::metadata(&dst)?.permissions());
-        } else {
-            let symlink_meta = fs::symlink_metadata(&dst)?;
-            assert!(symlink_meta.file_type().is_symlink());
-            fs::read_to_string(&dst).unwrap_err();
+        match make_file_symlink(&src, &dst) {
+            Err(_) => {
+                assert_eq!(fs::read_to_string(&dst)?, "original\n");
+                assert_eq!(metadata.permissions(), fs::metadata(&dst)?.permissions());
+            }
+            Ok(()) => {
+                let symlink_meta = fs::symlink_metadata(&dst)?;
+                assert!(symlink_meta.file_type().is_symlink());
+                fs::read_to_string(&dst).unwrap_err();
+            }
         }
         Ok(())
     }
@@ -360,10 +359,7 @@ mod test {
         assert!(regex_check(&new_excluded_item("*home/*"), "/home/"));
         assert!(regex_check(&new_excluded_item("*.git*"), "/home/.git"));
         assert!(regex_check(&new_excluded_item("/home/*/.*"), "/home/user/.random"));
-        assert!(regex_check(
-            &new_excluded_item("*/home/rafal*rafal*rafal*rafal*"),
-            "/home/rafal/rafalrafalrafal"
-        ));
+        assert!(regex_check(&new_excluded_item("*/home/rafal*rafal*rafal*rafal*"), "/home/rafal/rafalrafalrafal"));
         assert!(regex_check(&new_excluded_item("AAA"), "AAA"));
         assert!(regex_check(&new_excluded_item("AAA*"), "AAABDGG/QQPW*"));
         assert!(!regex_check(&new_excluded_item("*home"), "/home/"));
@@ -389,10 +385,7 @@ mod test {
     #[test]
     fn test_windows_path() {
         assert_eq!(PathBuf::from("C:\\path.txt"), normalize_windows_path("c:/PATH.tXt"));
-        assert_eq!(
-            PathBuf::from("H:\\reka\\weza\\roman.txt"),
-            normalize_windows_path("h:/RekA/Weza\\roMan.Txt")
-        );
+        assert_eq!(PathBuf::from("H:\\reka\\weza\\roman.txt"), normalize_windows_path("h:/RekA/Weza\\roMan.Txt"));
         assert_eq!(PathBuf::from("T:\\a"), normalize_windows_path("T:\\A"));
         assert_eq!(PathBuf::from("\\\\aBBa"), normalize_windows_path("\\\\aBBa"));
         assert_eq!(PathBuf::from("a"), normalize_windows_path("a"));
@@ -419,7 +412,7 @@ mod test {
         assert_eq!(format_time(Duration::from_secs(3600)), "1h");
         assert_eq!(format_time(Duration::from_secs(3661)), "1h 1m 1s");
         assert_eq!(format_time(Duration::from_secs(7384)), "2h 3m 4s");
-        assert_eq!(format_time(Duration::from_hours(24)), "24h");
+        assert_eq!(format_time(Duration::from_secs(86400)), "24h");
 
         assert_eq!(format_time(Duration::from_millis(999)), "999ms");
         assert_eq!(format_time(Duration::from_millis(1001)), "1s");

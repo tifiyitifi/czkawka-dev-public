@@ -9,16 +9,19 @@ import { FontSizes } from "../globals/fonts.slint";
 component PathRow inherits Rectangle {
     in property <string> path;
     in property <bool> focused_row;
+    in property <bool> show_enabled_col;
     in property <bool> show_ref_col;
+    in property <bool> enabled: true;
     in property <bool> referenced_path;
     in property <length> ref_col_width: 33px;
     callback row_clicked(bool /*can_unselect*/);
+    callback enabled_toggled(bool);
     callback ref_toggled(bool);
     callback delete_clicked();
 
     height: 30px;
     border_radius: 5px;
-    background: ColorPalette.get_listview_color(root.focused_row, touch_area.has-hover, false);
+    background: ColorPalette.get_listview_color(root.focused_row, touch_area.has-hover);
 
     touch_area := TouchArea {
         clicked => { root.row_clicked(true); }
@@ -38,6 +41,12 @@ component PathRow inherits Rectangle {
         spacing: 0px;
         width: parent.width;
 
+        if root.show_enabled_col : CheckBox {
+            checked: root.enabled;
+            toggled => { root.enabled_toggled(self.checked); }
+            width: root.ref_col_width;
+        }
+
         if root.show_ref_col : CheckBox {
             checked: root.referenced_path;
             toggled => { root.ref_toggled(self.checked); }
@@ -51,6 +60,7 @@ component PathRow inherits Rectangle {
             text: root.path;
             vertical-alignment: center;
             horizontal-alignment: left;
+            opacity: root.enabled ? 1.0 : 0.5;
         }
     }
 
@@ -66,9 +76,6 @@ component PathRow inherits Rectangle {
                 width: 50px;
                 icon: @image-url("../../icons/krokiet_delete.svg");
                 colorize-icon: true;
-                Tooltip {
-                    text: @markdown("\{Translations.tooltip_remove_path_text}");
-                }
                 clicked => { root.delete_clicked(); }
             }
         }
@@ -100,6 +107,14 @@ export component IncludedPaths {
         HorizontalLayout {
             spacing: 5px;
             Text {
+                text <=> Translations.enabled_text;
+                width: size_referenced_path;
+                font-size: FontSizes.normal;
+                horizontal-alignment: center;
+                font-weight: FontSizes.bold_weight;
+            }
+
+            Text {
                 text <=> Translations.ref_text;
                 width: size_referenced_path;
                 font-size: FontSizes.normal;
@@ -116,13 +131,18 @@ export component IncludedPaths {
         }
 
         ListView {
+            // fork: window-layout
+            vertical-stretch: 1.0;
             for r[idx] in model: PathRow {
                 path: r.path;
                 focused_row: r.focused_row;
+                enabled: r.enabled;
                 referenced_path: r.referenced_path;
+                show_enabled_col: true;
                 show_ref_col: true;
                 ref_col_width: size_referenced_path;
                 row_clicked(can_unselect) => { handle_click(idx, can_unselect); }
+                enabled_toggled(checked) => { model[idx].enabled = checked; }
                 ref_toggled(checked) => { model[idx].referenced_path = checked; }
                 delete_clicked => { Callabler.remove_item_paths(true, idx); }
             }
@@ -162,6 +182,8 @@ export component ExcludedPaths {
         }
 
         ListView {
+            // fork: window-layout
+            vertical-stretch: 1.0;
             for r[idx] in model: PathRow {
                 path: r.path;
                 focused_row: r.focused_row;

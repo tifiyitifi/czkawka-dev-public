@@ -5,16 +5,19 @@ export enum ActiveTab {
     EmptyFiles,
     TemporaryFiles,
     SimilarImages,
+    // fork: similar-images-antidupl
+    SimilarImagesAntiDupl,
     SimilarVideos,
     SimilarMusic,
     InvalidSymlinks,
+    // fork: images-with-qr
+    ImagesWithQr,
     BrokenFiles,
     BadExtensions,
     BadNames,
     ExifRemover,
     VideoOptimizer,
     DiskUsage,
-    FileSearch,
     Settings,
     About
 }
@@ -48,34 +51,11 @@ export enum TypeOfOpenedItem {
     ParentItem
 }
 
-export struct ColumnLayout {
-    sizes: [length],
-    weights: [length],
-}
-
 export struct ProgressToSend {
     current_progress: int,
     current_progress_size: int,
     all_progress: int,
     step_name: string,
-}
-
-// Per-tool scan state, owned by Rust (one row per entry of GuiState.tools_model, same order)
-export struct TabScan {
-    running: bool,
-    stop_requested: bool,
-    // Finished while another tab was open and not looked at yet
-    finished_unseen: bool,
-    // Identifies the scan, so late progress messages of a previous scan are ignored
-    scan_id: int,
-    stage_idx: int,
-    // 0 until the first progress message of a scan arrives
-    stage_count: int,
-    stage_indeterminate: bool,
-    stage_fraction: float,
-    progress: ProgressToSend,
-    summary: string,
-    info_text: string,
 }
 
 export struct SingleMainListModel {
@@ -87,6 +67,17 @@ export struct SingleMainListModel {
     val_int: [int]
 }
 
+// fork: result-selection
+export struct RowMenuContext {
+    is_header: bool,
+    has_group: bool,
+    group_is_reference: bool,
+    // fork: images-with-qr - archive members have no filesystem path of their own
+    archive_member: bool,
+    // fork: result-reveal - the row's menu locates the file instead of its folder
+    reveal_in_file_manager: bool,
+}
+
 export enum BottomPanelVisibility {
     NotVisible,
     TextErrors,
@@ -95,6 +86,7 @@ export enum BottomPanelVisibility {
 
 export struct IncludedPathsModel {
     path: string,
+    enabled: bool,
     referenced_path: bool,
     focused_row: bool,
 }
@@ -226,18 +218,9 @@ export struct CompareImageData {
     resolution: string,
     modification_date: string,
     similarity: string,
+    blockiness: string,
+    blurring: string,
     checked: bool,
     thumbnail: image,
     flat_idx: int,
-}
-
-export enum SettingsSection {
-    General,
-    WindowLayout,
-    Notifications,
-    Search,
-    Selection,
-    Tools,
-    Thumbnails,
-    Cache,
 }

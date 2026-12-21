@@ -1,0 +1,99 @@
+import { Button } from "std-widgets.slint";
+import { SelectableTableView } from "../../components/selectable_tree_view.slint";
+import { ActiveTab, SingleMainListModel } from "../../globals/common.slint";
+import { GuiState } from "../../globals/gui_state.slint";
+import { Settings } from "../../globals/settings.slint";
+import { Translations } from "../../globals/translations.slint";
+import { ThumbnailGrid } from "grid.slint";
+import { ThumbnailGridCallabler, ThumbnailGridState } from "state.slint";
+
+export component SimilarImagesList inherits Rectangle {
+    in property <length> main_window_width;
+    in property <length> main_window_height;
+    in-out property <[SingleMainListModel]> values;
+    in property <bool> working;
+
+    min-width: 200px;
+
+    VerticalLayout {
+        width: parent.width;
+        height: parent.height;
+
+        HorizontalLayout {
+            height: 32px;
+            padding-left: 4px;
+            padding-right: 4px;
+            spacing: 4px;
+
+            Button {
+                text: (Settings.similar_images_grid_view ? "" : "• ") + Translations.antidupl_view_list_text;
+                clicked => {
+                    Settings.similar_images_grid_view = false;
+                    ThumbnailGridCallabler.view_changed();
+                }
+            }
+
+            Button {
+                text: (Settings.similar_images_grid_view ? "• " : "") + Translations.antidupl_view_grid_text;
+                clicked => {
+                    Settings.similar_images_grid_view = true;
+                    ThumbnailGridCallabler.view_changed();
+                }
+            }
+
+            Rectangle {
+                horizontal-stretch: 1.0;
+            }
+        }
+
+        table := SelectableTableView {
+            visible: !Settings.similar_images_grid_view;
+            // Invisible views keep their implicit preferred and minimum height, so zero all three bounds.
+            preferred-height: 0px;
+            min-height: 0px;
+            max-height: Settings.similar_images_grid_view ? 0px : 100000px;
+            main_window_width: root.main_window_width;
+            main_window_height: root.main_window_height;
+            width: root.width;
+            vertical-stretch: 1.0;
+            columns <=> Settings.similar_images_column_name;
+            column_sizes <=> Settings.similar_images_column_size;
+            values <=> root.values;
+            parentPathIdx: GuiState.similar_images_data_idx[0];
+            fileNameIdx: GuiState.similar_images_data_idx[1];
+            previewImageIdx: GuiState.similar_images_data_idx[2];
+            topLeftCropIdx: GuiState.similar_images_data_idx[3];
+            originalWidthIdx: GuiState.similar_images_data_idx[4];
+            originalHeightIdx: GuiState.similar_images_data_idx[5];
+            sort_available: !root.working;
+        }
+
+        ThumbnailGrid {
+            visible: Settings.similar_images_grid_view;
+            preferred-height: 0px;
+            min-height: 0px;
+            max-height: Settings.similar_images_grid_view ? 100000px : 0px;
+            width: root.width;
+            vertical-stretch: 1.0;
+            values: root.values;
+            working: root.working;
+            main_window_width: root.main_window_width;
+            main_window_height: root.main_window_height;
+            content_y <=> ThumbnailGridState.similar_images_content_y;
+            active: GuiState.active_tab == ActiveTab.SimilarImages;
+        }
+    }
+
+    public function reset_selection() {
+        table.reset_selection();
+    }
+
+    public function scan_started() {
+        table.scan_started();
+    }
+
+    // fork: thumbnail-grid
+    public function locate_row(idx: int) {
+        table.locate_row(idx);
+    }
+}

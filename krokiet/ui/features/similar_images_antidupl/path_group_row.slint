@@ -1,0 +1,106 @@
+import { Button, LineEdit } from "std-widgets.slint";
+import { ColorPalette } from "../../globals/color_palette.slint";
+import { FontSizes } from "../../globals/fonts.slint";
+import { Translations } from "../../globals/translations.slint";
+import { AntiDuplCallabler, AntiDuplPathRow, AntiDuplState } from "actions.slint";
+
+export component GroupRow inherits Rectangle {
+    in property <AntiDuplPathRow> item;
+    in property <int> row-index;
+    callback name_changed(string);
+    callback scope_changed(int);
+    callback delete_clicked();
+    callback context_menu_requested(length, length);
+
+    height: 34px;
+    background: drop.has-drag ? ColorPalette.list_view_item_selected_color : item.id == -1 ? transparent : ColorPalette.list_view_item_color;
+    border-radius: 4px;
+
+    TouchArea {
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.right && event.kind == PointerEventKind.up) {
+                AntiDuplCallabler.path_group_right_clicked(root.row-index);
+                root.context_menu_requested(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            } else if (event.button == PointerEventButton.left && event.kind == PointerEventKind.up) {
+                AntiDuplCallabler.path_row_clicked(root.row-index, event.modifiers.control, event.modifiers.shift);
+            }
+        }
+    }
+
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 6px;
+        spacing: 6px;
+
+        Image {
+            width: 20px;
+            height: 20px;
+            source: item.id == -1
+                ? @image-url("../../../icons/antidupl/group_ungrouped.svg")
+                : item.scope == 1
+                    ? @image-url("../../../icons/antidupl/group_intra.svg")
+                    : item.scope == 2
+                        ? @image-url("../../../icons/antidupl/group_inter.svg")
+                        : @image-url("../../../icons/antidupl/group_any.svg");
+        }
+
+        LineEdit {
+            text: item.name;
+            enabled: item.id != -1;
+            horizontal-stretch: 1.0;
+            edited(text) => { root.name_changed(text); }
+            changed has-focus => {
+                if (self.has-focus) {
+                    AntiDuplState.path_text_focus_id = root.row-index;
+                } else if (AntiDuplState.path_text_focus_id == root.row-index) {
+                    AntiDuplState.path_text_focus_id = -1;
+                }
+            }
+        }
+
+        if item.id != -1 : Button {
+            width: 64px;
+            text: Translations.antidupl_path_scope_any_short;
+            primary: item.scope == 0;
+            clicked => { root.scope_changed(0); }
+            Tooltip { Text { text: Translations.antidupl_path_scope_any; } }
+        }
+
+        if item.id != -1 : Button {
+            width: 64px;
+            text: Translations.antidupl_path_scope_intra_short;
+            primary: item.scope == 1;
+            clicked => { root.scope_changed(1); }
+            Tooltip { Text { text: Translations.antidupl_path_scope_intra; } }
+        }
+
+        if item.id != -1 : Button {
+            width: 64px;
+            text: Translations.antidupl_path_scope_inter_short;
+            primary: item.scope == 2;
+            clicked => { root.scope_changed(2); }
+            Tooltip { Text { text: Translations.antidupl_path_scope_inter; } }
+        }
+
+        if item.id == -1 : Text {
+            text: Translations.antidupl_path_groups_ungrouped_hint;
+            color: ColorPalette.hint_color;
+            font-size: FontSizes.small;
+            vertical-alignment: center;
+        }
+
+        if item.id != -1 : Button {
+            width: 28px;
+            text: "x";
+            clicked => { root.delete_clicked(); }
+        }
+    }
+
+    drop := DropArea {
+        can-drop(event) => AntiDuplCallabler.transfer-text(event.data) != "" ? DragAction.copy : DragAction.none;
+        dropped(event) => {
+            AntiDuplCallabler.move_path_to_group(AntiDuplCallabler.transfer-text(event.data), item.id);
+            event.proposed-action
+        }
+    }
+}

@@ -1,10 +1,14 @@
 import { Button, ScrollView, Slider } from "std-widgets.slint";
+import { ActiveTab } from "../globals/common.slint";
 import { ColorPalette } from "../globals/color_palette.slint";
 import { FontSizes } from "../globals/fonts.slint";
 import { GuiState } from "../globals/gui_state.slint";
 import { Callabler } from "../globals/callabler.slint";
 import { Preview } from "../components/preview.slint";
 import { Translations } from "../globals/translations.slint";
+import { AntiDuplComparePage } from "../features/similar_images_antidupl/compare.slint";
+
+// fork: similar-images-antidupl
 
 component CompareInfoBar inherits Rectangle {
     in property <string> l_name;
@@ -126,6 +130,15 @@ export component ImageCompareOverlay inherits Rectangle {
     property <int> _right_idx_watch: GuiState.compare_right_idx;
     changed _right_idx_watch => {
         if diff_mode { Callabler.compare_compute_diff(); }
+    }
+
+    // fork: similar-images-antidupl
+    if GuiState.active_tab == ActiveTab.SimilarImagesAntiDupl: AntiDuplComparePage {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        z: 50;
     }
 
     if GuiState.compare_loading: Rectangle {
@@ -432,8 +445,7 @@ export component ImageCompareOverlay inherits Rectangle {
                             x: parent.width - self.width - 6px;
                             y: parent.height - self.height - 6px;
                             width: 38px; height: 34px;
-                            icon: (left_valid && GuiState.compare_images[GuiState.compare_left_idx].checked) ? @image-url("../icons/check.svg") : @image-url("../icons/square.svg");
-                            colorize-icon: true;
+                            text: (left_valid && GuiState.compare_images[GuiState.compare_left_idx].checked) ? "✓" : "□";
                             checked: left_valid && GuiState.compare_images[GuiState.compare_left_idx].checked;
                             clicked => { Callabler.compare_toggle_checkbox(GuiState.compare_left_idx); }
                         }
@@ -464,8 +476,7 @@ export component ImageCompareOverlay inherits Rectangle {
                             x: 6px;
                             y: parent.height - self.height - 6px;
                             width: 38px; height: 34px;
-                            icon: (right_valid && GuiState.compare_images[GuiState.compare_right_idx].checked) ? @image-url("../icons/check.svg") : @image-url("../icons/square.svg");
-                            colorize-icon: true;
+                            text: (right_valid && GuiState.compare_images[GuiState.compare_right_idx].checked) ? "✓" : "□";
                             checked: right_valid && GuiState.compare_images[GuiState.compare_right_idx].checked;
                             clicked => { Callabler.compare_toggle_checkbox(GuiState.compare_right_idx); }
                         }
@@ -540,29 +551,19 @@ export component ImageCompareOverlay inherits Rectangle {
                     HorizontalLayout {
                         height: 26px; spacing: 2px;
                         Button {
-                            icon: @image-url("../icons/arrow-left.svg"); colorize-icon: true; height: parent.height; horizontal-stretch: 1;
-                            Tooltip {
-                                text: @markdown("\{Translations.tooltip_compare_set_left_text}");
-                            }
+                            text: "←"; height: parent.height; horizontal-stretch: 1;
                             checked: idx == GuiState.compare_left_idx;
                             enabled: idx != GuiState.compare_right_idx;
                             clicked => { Callabler.compare_set_left(idx); }
                         }
                         Button {
                             width: 38px; height: parent.height;
-                            icon: img.checked ? @image-url("../icons/check.svg") : @image-url("../icons/square.svg");
-                            colorize-icon: true;
-                            Tooltip {
-                                text: @markdown("\{Translations.tooltip_compare_toggle_text}");
-                            }
+                            text: img.checked ? "✓" : "□";
                             checked: img.checked;
                             clicked => { Callabler.compare_toggle_checkbox(idx); }
                         }
                         Button {
-                            icon: @image-url("../icons/arrow-right.svg"); colorize-icon: true; height: parent.height; horizontal-stretch: 1;
-                            Tooltip {
-                                text: @markdown("\{Translations.tooltip_compare_set_right_text}");
-                            }
+                            text: "→"; height: parent.height; horizontal-stretch: 1;
                             checked: idx == GuiState.compare_right_idx;
                             enabled: idx != GuiState.compare_left_idx;
                             clicked => { Callabler.compare_set_right(idx); }

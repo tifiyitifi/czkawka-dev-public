@@ -1,20 +1,17 @@
 use log::trace;
 use slint::ComponentHandle;
 
-use crate::{
-    ActiveTab, Callabler, GuiState, MainWindow,
-    common::{connect_i32_into_u64, split_u64_into_i32s},
-};
+use crate::common::{connect_i32_into_u64, split_u64_into_i32s};
+use crate::{ActiveTab, Callabler, GuiState, MainWindow};
 
 pub(crate) fn change_number_of_checked_items(app: &MainWindow) {
     let a = app.as_weak();
-    app.global::<Callabler>()
-        .on_change_number_of_checked_items(move |number_of_changed_items| {
-            trace!("Changing number of checked items with {number_of_changed_items}");
-            let app = a.upgrade().expect("Failed to upgrade app :(");
-            let active_tab = app.global::<GuiState>().get_active_tab();
-            change_number_of_enabled_items(&app, active_tab, number_of_changed_items as i64);
-        });
+    app.global::<Callabler>().on_change_number_of_checked_items(move |number_of_changed_items| {
+        trace!("Changing number of checked items with {number_of_changed_items}");
+        let app = a.upgrade().expect("Failed to upgrade app :(");
+        let active_tab = app.global::<GuiState>().get_active_tab();
+        change_number_of_enabled_items(&app, active_tab, number_of_changed_items as i64);
+    });
 }
 
 // TODO - sad day for code readability, because slint not supports i64 - https://github.com/slint-ui/slint/issues/6589
@@ -44,6 +41,16 @@ pub(crate) fn set_number_of_enabled_items(app: &MainWindow, active_tab: ActiveTa
         ActiveTab::SimilarImages => {
             app.global::<GuiState>().set_selected_results_similar_images(it1);
             app.global::<GuiState>().set_selected_results_similar_images2(it2);
+        }
+        // fork: similar-images-antidupl
+        ActiveTab::SimilarImagesAntiDupl => {
+            app.global::<GuiState>().set_selected_results_similar_images_antidupl(it1);
+            app.global::<GuiState>().set_selected_results_similar_images_antidupl2(it2);
+        }
+        // fork: images-with-qr
+        ActiveTab::ImagesWithQr => {
+            app.global::<GuiState>().set_selected_results_images_with_qr(it1);
+            app.global::<GuiState>().set_selected_results_images_with_qr2(it2);
         }
         ActiveTab::SimilarVideos => {
             app.global::<GuiState>().set_selected_results_similar_videos(it1);
@@ -114,6 +121,15 @@ pub(crate) fn get_number_of_enabled_items(app: &MainWindow, active_tab: ActiveTa
         ActiveTab::SimilarImages => (
             app.global::<GuiState>().get_selected_results_similar_images(),
             app.global::<GuiState>().get_selected_results_similar_images2(),
+        ),
+        // fork: similar-images-antidupl
+        ActiveTab::SimilarImagesAntiDupl => (
+            app.global::<GuiState>().get_selected_results_similar_images_antidupl(),
+            app.global::<GuiState>().get_selected_results_similar_images_antidupl2(),
+        ),
+        ActiveTab::ImagesWithQr => (
+            app.global::<GuiState>().get_selected_results_images_with_qr(),
+            app.global::<GuiState>().get_selected_results_images_with_qr2(),
         ),
         ActiveTab::SimilarVideos => (
             app.global::<GuiState>().get_selected_results_similar_videos(),

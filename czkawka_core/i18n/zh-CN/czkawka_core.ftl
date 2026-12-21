@@ -6,14 +6,17 @@ core_similarity_medium = 中
 core_similarity_small = 小
 core_similarity_very_small = 非常小
 core_similarity_minimal = 最小
+
 core_cannot_open_dir = 无法打开目录 { $dir }，因为 { $reason }
 core_cannot_read_entry_dir = 无法在目录 { $dir } 中读取条目，因为 { $reason }
 core_cannot_read_metadata_dir = 无法读取目录 { $dir } 中的元数据，因为 { $reason }
 core_cannot_read_metadata_file = 无法读取文件 { $file } 的元数据，原因是 { $reason }
+core_skipping_non_utf8_path = 跳过路径不是有效 UTF-8 的文件：{ $path }
 core_file_modified_before_epoch = 文件 { $name } 的修改时间似乎早于 Unix 纪元
 core_folder_modified_before_epoch = 文件夹 { $name } 的修改时间似乎早于 Unix 纪元
 core_file_no_modification_date = 无法从文件 { $name } 获取修改日期，因为 { $reason }
 core_folder_no_modification_date = 无法从文件夹 { $name } 获取修改日期，因为 { $reason }
+
 core_cannot_start_scan_no_included_paths = 无法启动扫描，因为没有包含的路径
 core_skip_exist_check_all_included_paths_nonexistent = 无法启动扫描，因为所有包含的路径都不存在
 core_missing_no_chosen_included_path = 未选择有效的包含路径（排除路径可能排除了所有包含路径）
@@ -23,20 +26,28 @@ core_must_be_directory_or_file = 提供的路径必须指向一个有效的目�
 core_excluded_paths_pointless_slash = 排除/毫无意义，因为这意味着不会扫描任何文件
 core_paths_unable_to_get_device_id = 无法从文件夹 { $path } 获取设备ID
 core_excluded_items_wildcard_required = 排除项警告：表达式中必须包含通配符 *，忽略 { $expression }
+
 core_needs_allowed_extensions_limited_by_tool = 此工具支持的所有扩展名（{ $extensions }）均已被排除，无法开始扫描
 core_needs_allowed_extensions = 所有扩展名均已被排除，无法开始扫描
 core_needs_to_set_at_least_one_broken_option = 未设置任何要扫描的损坏文件类型，无法开始扫描
 core_needs_to_set_at_least_one_bad_name_option = 未设置任何要扫描的“错误名称”选项，无法开始扫描
+
 core_ffmpeg_not_found = 找不到正确安装的 FFmpeg 或 FFprobe。它们是外部程序，必须手动安装。
 core_ffmpeg_not_found_windows = 请确保 ffmpeg.exe 和 ffprobe.exe 位于 PATH 中，或直接放在与应用程序可执行文件相同的文件夹中
+core_ffmpeg_missing_programs = 缺少程序：{ $programs }
+
 core_invalid_symlink_infinite_recursion = 无限递归
 core_invalid_symlink_non_existent_destination = 目标文件不存在
+
 core_messages_limit_reached_characters = 消息数量超过了设置的限制（{ $current }/{ $limit } 字符），输出已被截断。要查看完整输出，请在设置中禁用限制选项。
 core_messages_limit_reached_lines = 消息数量超过了设置的限制（{ $current }/{ $limit } 行），输出已被截断。要查看完整输出，请在设置中禁用限制选项。
+
 core_error_moving_to_trash = 移动 "{ $file }" 到回收站时出错：{ $error }
 core_error_removing = 删除 "{ $file }" 时出错：{ $error }
 core_hardlink_unsupported_filesystem = “{ $path }”所在的文件系统不支持硬链接（{ $reason }）
+
 core_no_similarity_method_selected = 未选择相似度比较方法，无法查找相似的音乐文件
+
 core_failed_to_spawn_command = 无法启动命令：{ $reason }
 core_failed_to_check_process_status = 未能检查进程状态：{ $reason }
 core_failed_to_wait_for_process = 未能等待进程：{ $reason }
@@ -55,6 +66,7 @@ core_unable_check_hash_of_file = 无法检查文件 "{ $file }" 的哈希值，�
 core_error_checking_hash_of_file = 检查文件“{ $file }”的哈希时发生错误，原因 { $reason }
 core_image_zero_dimensions = 图片宽度或高度为零 "{ $path }"
 core_image_open_failed = 无法打开图像文件 "{ $path }": { $reason }
+core_qr_decoder_failed = 处理图像文件“{ $path }”时二维码解码失败
 core_not_directory_remove = 尝试删除文件夹 "{ $path }"，它不是一个目录
 core_cannot_read_directory = 无法读取目录 "{ $path }"
 core_cannot_read_entry_from_directory = 无法从目录 "{ $path }" 读取条目
@@ -77,6 +89,36 @@ core_failed_to_extract_frame_at_seek_time = 无法从“{ $file }”的 { $time 
 core_video_file_does_not_exist = 视频文件不存在（可能在扫描与后续步骤之间被删除）：“{ $path }”
 core_image_too_large = 图片太大 ({ $width }x{ $height }) - 超过支持的 { $max } 像素
 core_image_file_too_large = 图片文件过大（{ $size } 字节），超过了 { $limit } MB 的限制
+# fork: images-with-qr
+core_qr_archive_open_failed = 无法打开压缩包“{ $path }”：{ $reason }
+core_qr_archive_duplicate_names = 压缩包“{ $path }”包含重复的条目名称，无法安全地列出或重写
+core_qr_archive_entry_failed = 无法读取压缩包“{ $path }”中的条目：{ $reason }
+core_qr_archive_entry_limit = 压缩包“{ $path }”中的图像条目超过 { $limit } 个，其余将被跳过
+core_qr_archive_size_limit = 压缩包“{ $path }”解压后的图像超过 { $limit } MB，其余将被跳过
+core_qr_archive_member_read_failed = 无法从压缩包“{ $path }”读取“{ $member }”：{ $reason }
+core_qr_archive_member_changed = 压缩包“{ $path }”在扫描后发生变化，无法读取“{ $member }”
+core_qr_archive_member_too_large = 压缩包“{ $path }”中的图像“{ $member }”大于 { $limit } MB
+core_qr_archive_member_without_crc = 压缩包“{ $path }”中的条目“{ $member }”未存储 CRC32，无法验证
+core_qr_archive_member_encrypted = 压缩包“{ $path }”中的条目“{ $member }”已加密，将被跳过
+core_qr_archive_convert_same_name = 压缩包“{ $path }”转换后的名称相同，请先重命名源压缩包
+core_qr_archive_convert_target_exists = 转换目标“{ $path }”已存在
+core_qr_archive_convert_target_missing = “{ $path }”的移除计划没有转换目标
+core_qr_archive_convert_unsafe_name = 条目“{ $member }”的名称无法安全地存储在 ZIP 压缩包中
+core_qr_archive_preview_failed = 无法写入预览文件“{ $path }”：{ $reason }
+core_qr_archive_remove_empty_selection = 请至少选择一张要从压缩包中移除的图像
+core_qr_archive_remove_conflicting_selection = 压缩包“{ $path }”中有两个不同条目指向同一位置（“{ $member }”）
+core_qr_archive_remove_archive_missing = 无法使用压缩包“{ $path }”：{ $reason }
+core_qr_archive_remove_archive_changed = 压缩包“{ $path }”在扫描后发生变化，请重新扫描
+core_qr_archive_remove_member_changed = 压缩包“{ $path }”中的条目“{ $member }”在扫描后发生变化：{ $reason }
+core_qr_archive_remove_read_only = 压缩包“{ $path }”是只读的
+core_qr_archive_remove_write_failed = 无法写入重写后的压缩包“{ $path }”：{ $reason }
+core_qr_archive_remove_verify_failed = 重写后的压缩包“{ $path }”校验失败：{ $reason }
+core_qr_archive_remove_swap_failed = 无法替换压缩包“{ $path }”：{ $reason }
+core_qr_archive_remove_trash_failed = 无法将“{ $path }”移到回收站：{ $reason }
+core_qr_archive_remove_restore_failed = 无法从备份恢复压缩包“{ $path }”：{ $reason }
+core_qr_archive_remove_journal_failed = 无法更新恢复日志“{ $path }”：{ $reason }
+core_qr_archive_remove_not_enough_space = “{ $path }”的可用空间不足：重写大约需要 { $needed }，但只有 { $available } 可用
+core_qr_archive_remove_free_space_check_failed = 无法检查“{ $path }”的可用空间：{ $reason }
 core_failed_to_get_video_metadata = 获取文件 "{ $file }" 的视频元数据失败：{ $reason }
 core_failed_to_get_video_codec = 无法获取文件“{ $file }”的视频编解码器
 core_failed_to_get_video_duration = 无法获取文件 "{ $file }" 的视频时长
@@ -124,6 +166,8 @@ stage_loading_exif_cache = 正在加载 EXIF 缓存
 stage_saving_exif_cache = 正在保存 EXIF 缓存
 # Per-tool work stages - items_stats holds "checked/total", size_stats holds the byte sizes
 stage_hiding_links = 隐藏硬链接 { $items_stats }
+# fork: images-with-qr
+stage_scanning_archives = 正在扫描 { $items_stats } 个压缩包
 stage_analyzed_partial_hash = 已分析 { $items_stats } 个文件的部分哈希（{ $size_stats }）
 stage_analyzed_full_hash = 已分析 { $items_stats } 个文件的完整哈希（{ $size_stats }）
 stage_checked_tags = 已检查 { $items_stats } 个文件的标签
@@ -131,6 +175,7 @@ stage_compared_tags = 已对比 { $items_stats } 个文件的标签
 stage_checked_content = 已检查 { $items_stats } 个文件的内容（{ $size_stats }）
 stage_compared_content = 已对比 { $items_stats } 个文件的内容
 stage_hashed_images = 已哈希 { $items_stats } 个图像（{ $size_stats }）
+stage_decoded_qr_and_hashed_images = 已解码二维码并为 { $items_stats } 张图像计算哈希（{ $size_stats }）
 stage_compared_image_hashes = 已对比 { $items_stats } 个图像哈希值
 stage_hashed_videos = 已哈希 { $items_stats } 个视频
 stage_created_thumbnails = 已为 { $items_stats } 个视频创建缩略图
@@ -154,3 +199,6 @@ stage_optimizing_videos = 已优化 { $items_stats } 个视频（{ $size_stats }
 stage_optimizing_no_size_videos = 已优化 { $items_stats } 个视频
 stage_cleaning_exif = 正在从 { $items_stats } 个文件中清理 EXIF（{ $size_stats }）
 stage_cleaning_no_size_exif = 正在从 { $items_stats } 个文件中清理 EXIF
+# fork: images-with-qr
+stage_removing_archive_members = 正在重写 { $items_stats } 个压缩包（{ $size_stats }）
+stage_removing_archive_members_no_size = 正在重写 { $items_stats } 个压缩包

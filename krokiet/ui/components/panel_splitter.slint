@@ -28,3 +28,42 @@ export component PanelSplitter inherits Rectangle {
         }
     }
 }
+
+// fork: window-layout
+export component RowPanelSplitter inherits Rectangle {
+    // y position of the cursor in the coordinates of this element's parent
+    callback dragged(length);
+    // movement since the previous event, in pixels
+    callback dragged_by(length);
+    callback reset_requested();
+
+    private property <bool> active: touch_area.has-hover || touch_area.pressed;
+    private property <length> grab_offset;
+    private property <length> last_y;
+
+    background: root.active ? Palette.accent-background.with-alpha(0.35) : ColorPalette.splitter_color;
+
+    Rectangle {
+        y: (parent.height - self.height) / 2;
+        height: 2px;
+        background: root.active ? Palette.accent-background : ColorPalette.splitter_line_color;
+    }
+
+    touch_area := TouchArea {
+        mouse-cursor: MouseCursor.row-resize;
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down) {
+                root.grab_offset = self.mouse-y;
+                root.last_y = self.mouse-y;
+            }
+        }
+        moved => {
+            root.dragged(root.y + self.mouse-y - root.grab_offset);
+            root.dragged_by(self.mouse-y - root.last_y);
+            root.last_y = self.mouse-y;
+        }
+        double-clicked => {
+            root.reset_requested();
+        }
+    }
+}

@@ -64,11 +64,7 @@ fn getting_started_results() -> HelpTab {
 pub(super) fn getting_started() -> HelpSection {
     general_section(
         flk!("help_section_getting_started"),
-        vec![
-            getting_started_quick_start(),
-            getting_started_interface(),
-            getting_started_results(),
-        ],
+        vec![getting_started_quick_start(), getting_started_interface(), getting_started_results()],
     )
 }
 
@@ -124,10 +120,31 @@ fn selection_reference() -> HelpTab {
     )
 }
 
+fn selection_context() -> HelpTab {
+    tab(
+        flk!("help_tab_context_menu"),
+        vec![
+            heading(flk!("help_selection_context_h1")),
+            paragraph(flk!("help_selection_context_p2")),
+            bullet(flk!("help_selection_context_b3")),
+            bullet(flk!("help_selection_context_b4")),
+            bullet(flk!("help_selection_context_b5")),
+            bullet(flk!("help_selection_context_b6")),
+            bullet(flk!("help_selection_context_b7")),
+            bullet(flk!("help_selection_context_b8")),
+            bullet(flk!("help_selection_context_b9")),
+            bullet(flk!("help_selection_context_b10")),
+            bullet(flk!("help_selection_context_b11")),
+            bullet(flk!("help_selection_context_b12")),
+            paragraph(flk!("help_selection_context_p13")),
+        ],
+    )
+}
+
 pub(super) fn selection() -> HelpSection {
     general_section(
         flk!("help_section_selection"),
-        vec![selection_selecting(), selection_actions(), selection_reference()],
+        vec![selection_selecting(), selection_actions(), selection_reference(), selection_context()],
     )
 }
 
@@ -202,12 +219,7 @@ fn settings_files() -> HelpTab {
 pub(super) fn settings() -> HelpSection {
     general_section(
         flk!("help_section_settings"),
-        vec![
-            settings_filters(),
-            settings_general(),
-            settings_presets(),
-            settings_files(),
-        ],
+        vec![settings_filters(), settings_general(), settings_presets(), settings_files()],
     )
 }
 

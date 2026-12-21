@@ -1,4 +1,5 @@
-use gtk4::{ListStore, TreeIter, prelude::*};
+use gtk4::prelude::*;
+use gtk4::{ListStore, TreeIter};
 
 pub fn iter_list_with_break_init<G, F>(model: &ListStore, init: G, mut f: F)
 where
@@ -70,7 +71,8 @@ where
 
 #[cfg(test)]
 mod tests {
-    use glib::{Value, types::Type};
+    use glib::Value;
+    use glib::types::Type;
 
     use super::*;
 
@@ -116,9 +118,13 @@ mod tests {
         list_store.set(&list_store.append(), &[(0u32, &Into::<Value>::into("b"))]);
 
         let mut collected = Vec::new();
-        iter_list_with_break_init(&list_store, gtk4::prelude::TreeModelExtManual::iter_next, |m, i| {
-            collected.push(m.get::<String>(i, 0));
-        });
+        iter_list_with_break_init(
+            &list_store,
+            |m, i| m.iter_next(i),
+            |m, i| {
+                collected.push(m.get::<String>(i, 0));
+            },
+        );
 
         assert_eq!(collected, vec!["b".to_string()]);
     }

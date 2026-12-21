@@ -1,5 +1,6 @@
 import { Button, TextEdit } from "std-widgets.slint";
 import { Callabler } from "../globals/callabler.slint";
+import { UpdatePanel, UpdateState } from "../features/app_update/panel.slint";
 import { Translations } from "../globals/translations.slint";
 import { FontSizes } from "../globals/fonts.slint";
 import { GuiState } from "../globals/gui_state.slint";
@@ -137,10 +138,13 @@ export component About inherits VerticalLayout {
     }
 
     Text {
-        text: "12.0.2";
+        text: UpdateState.app_version;
         horizontal-alignment: center;
         font-size: max(min(img.width / 20, FontSizes.header), FontSizes.small);
     }
+
+    // fork: app-update
+    UpdatePanel { }
 
     VerticalLayout {
         spacing: 10px;
@@ -196,7 +200,7 @@ export component About inherits VerticalLayout {
                     height: 100%;
                     text <=> Translations.instruction_text;
                     clicked => {
-                        Callabler.open_link("https://github.com/qarmin/czkawka/blob/master/instructions/INSTRUCTION.md");
+                        Callabler.open_link("https://github.com/qarmin/czkawka/blob/master/instructions/Instruction.md");
                     }
                 }
             }

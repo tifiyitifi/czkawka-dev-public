@@ -1,30 +1,24 @@
 use std::thread;
 
-use czkawka_core::{
-    common::{consts::DEFAULT_THREAD_SIZE, format_time, split_path, tool_data::CommonData, traits::Search},
-    tools::{
-        similar_videos::core::{format_bitrate_opt, format_duration_opt},
-        video_optimizer,
-        video_optimizer::{
-            VideoCropEntry, VideoCropParams, VideoOptimizer, VideoOptimizerMode, VideoOptimizerParameters,
-            VideoTranscodeEntry, VideoTranscodeParams,
-        },
-    },
+use czkawka_core::common::consts::DEFAULT_THREAD_SIZE;
+use czkawka_core::common::tool_data::CommonData;
+use czkawka_core::common::traits::Search;
+use czkawka_core::common::{format_time, split_path};
+use czkawka_core::tools::similar_videos::core::{format_bitrate_opt, format_duration_opt};
+use czkawka_core::tools::video_optimizer;
+use czkawka_core::tools::video_optimizer::{
+    VideoCropEntry, VideoCropParams, VideoOptimizer, VideoOptimizerMode, VideoOptimizerParameters, VideoTranscodeEntry, VideoTranscodeParams,
 };
 use humansize::{BINARY, format_size};
 use log::error;
 use rayon::prelude::*;
-use slint::{SharedString, Weak};
+use slint::{ComponentHandle, SharedString, Weak};
 
-use crate::{
-    ActiveTab, MainWindow,
-    common::{MAX_INT_DATA_VIDEO_OPTIMIZER, MAX_STR_DATA_VIDEO_OPTIMIZER, split_u64_into_i32s},
-    connect_scan::{
-        MessagesData, PlainRow, RowContent, ScanData, finish_scan, flat_rows, get_dt_timestamp_string,
-        get_text_messages, reset_selection_at_end, rows_into_model, set_common_settings, set_tab_info_text,
-    },
-    flk,
+use crate::common::{MAX_INT_DATA_VIDEO_OPTIMIZER, MAX_STR_DATA_VIDEO_OPTIMIZER, split_u64_into_i32s};
+use crate::connect_scan::{
+    MessagesData, PlainRow, RowContent, ScanData, flat_rows, get_dt_timestamp_string, get_text_messages, reset_selection_at_end, rows_into_model, set_common_settings,
 };
+use crate::{ActiveTab, GuiState, MainWindow, flk};
 
 pub(crate) fn scan_video_optimizer(a: Weak<MainWindow>, sd: ScanData) {
     thread::Builder::new()
@@ -66,7 +60,7 @@ pub(crate) fn scan_video_optimizer(a: Weak<MainWindow>, sd: ScanData) {
             let is_crop_mode = matches!(params, VideoOptimizerParameters::VideoCrop(_));
 
             let mut tool = VideoOptimizer::new(params);
-            set_common_settings(&mut tool, &sd.custom_settings);
+            set_common_settings(&mut tool, &sd.custom_settings, &sd.stop_flag);
 
             tool.search(&sd.stop_flag, Some(&sd.progress_sender));
 
@@ -77,10 +71,7 @@ pub(crate) fn scan_video_optimizer(a: Weak<MainWindow>, sd: ScanData) {
 
             if is_crop_mode {
                 let video_crop_entries = tool.get_video_crop_entries().clone();
-                sd.shared_models
-                    .lock()
-                    .expect("Mutex poisoned")
-                    .shared_video_optimizer_state = Some(tool);
+                sd.shared_models.lock().expect("Mutex poisoned").shared_video_optimizer_state = Some(tool);
 
                 let messages_data = MessagesData { critical, messages };
 
@@ -90,10 +81,7 @@ pub(crate) fn scan_video_optimizer(a: Weak<MainWindow>, sd: ScanData) {
                 })
             } else {
                 let video_transcode_entries = tool.get_video_transcode_entries().clone();
-                sd.shared_models
-                    .lock()
-                    .expect("Mutex poisoned")
-                    .shared_video_optimizer_state = Some(tool);
+                sd.shared_models.lock().expect("Mutex poisoned").shared_video_optimizer_state = Some(tool);
 
                 let messages_data = MessagesData { critical, messages };
 
@@ -106,76 +94,50 @@ pub(crate) fn scan_video_optimizer(a: Weak<MainWindow>, sd: ScanData) {
         .expect("Cannot start thread - not much we can do here");
 }
 
-fn write_video_optimizer_transcode_results(
-    app: &MainWindow,
-    rows: Vec<PlainRow>,
-    messages_data: MessagesData,
-    info: video_optimizer::Info,
-    sd: ScanData,
-    stopped_search: bool,
-) {
+fn write_video_optimizer_transcode_results(app: &MainWindow, rows: Vec<PlainRow>, messages_data: MessagesData, info: video_optimizer::Info, sd: ScanData, stopped_search: bool) {
     let scanning_time_str = format_time(info.scanning_time);
     let items_found = info.number_of_videos_to_transcode;
 
     app.set_video_optimizer_model(rows_into_model(rows));
     if let Some(critical) = messages_data.critical {
-        finish_scan(app, ActiveTab::VideoOptimizer, critical.into());
+        app.invoke_scan_ended(critical.into());
     } else {
         if !stopped_search && sd.basic_settings.play_audio_on_scan_completion {
             sd.audio_player.play_scan_completed();
         }
-        let result_message = flk!(
-            "rust_found_video_optimizer",
-            items_found = items_found,
-            time = scanning_time_str
-        );
+        let result_message = flk!("rust_found_video_optimizer", items_found = items_found, time = scanning_time_str);
         if !stopped_search && sd.basic_settings.show_notification_on_scan_completion {
             crate::notification_manager::send_scan_completed_notification("Video Optimizer", &result_message);
         }
-        finish_scan(app, ActiveTab::VideoOptimizer, result_message.into());
+        app.invoke_scan_ended(result_message.into());
     }
-    set_tab_info_text(app, ActiveTab::VideoOptimizer, messages_data.messages);
+    app.global::<GuiState>().set_info_text(messages_data.messages.into());
     reset_selection_at_end(app, ActiveTab::VideoOptimizer);
 }
 
-fn write_video_optimizer_crop_results(
-    app: &MainWindow,
-    rows: Vec<PlainRow>,
-    messages_data: MessagesData,
-    info: video_optimizer::Info,
-    sd: ScanData,
-    stopped_search: bool,
-) {
+fn write_video_optimizer_crop_results(app: &MainWindow, rows: Vec<PlainRow>, messages_data: MessagesData, info: video_optimizer::Info, sd: ScanData, stopped_search: bool) {
     let scanning_time_str = format_time(info.scanning_time);
     let items_found = info.number_of_videos_to_crop;
 
     app.set_video_optimizer_model(rows_into_model(rows));
     if let Some(critical) = messages_data.critical {
-        finish_scan(app, ActiveTab::VideoOptimizer, critical.into());
+        app.invoke_scan_ended(critical.into());
     } else {
         if !stopped_search && sd.basic_settings.play_audio_on_scan_completion {
             sd.audio_player.play_scan_completed();
         }
-        let result_message = flk!(
-            "rust_found_video_optimizer",
-            items_found = items_found,
-            time = scanning_time_str
-        );
+        let result_message = flk!("rust_found_video_optimizer", items_found = items_found, time = scanning_time_str);
         if !stopped_search && sd.basic_settings.show_notification_on_scan_completion {
             crate::notification_manager::send_scan_completed_notification("Video Optimizer", &result_message);
         }
-        finish_scan(app, ActiveTab::VideoOptimizer, result_message.into());
+        app.invoke_scan_ended(result_message.into());
     }
-    set_tab_info_text(app, ActiveTab::VideoOptimizer, messages_data.messages);
+    app.global::<GuiState>().set_info_text(messages_data.messages.into());
     reset_selection_at_end(app, ActiveTab::VideoOptimizer);
 }
 
 fn video_crop_rows(entries: Vec<VideoCropEntry>) -> Vec<PlainRow> {
-    entries
-        .into_par_iter()
-        .filter_map(prepare_data_model_video_optimizer_crop)
-        .map(PlainRow::item)
-        .collect()
+    entries.into_par_iter().filter_map(prepare_data_model_video_optimizer_crop).map(PlainRow::item).collect()
 }
 
 fn prepare_data_model_video_optimizer_transcode(fe: VideoTranscodeEntry) -> RowContent {
@@ -190,10 +152,7 @@ fn prepare_data_model_video_optimizer_transcode(fe: VideoTranscodeEntry) -> RowC
         format_duration_opt(Some(fe.duration)).into(),
         format_bitrate_opt(fe.bitrate).into(),
         get_dt_timestamp_string(fe.modified_date).into(),
-        fe.thumbnail_path
-            .as_ref()
-            .map_or_default(|e| e.to_string_lossy().to_string())
-            .into(),
+        fe.thumbnail_path.as_ref().map_or_default(|e| e.to_string_lossy().to_string()).into(),
     ];
     let data_model_str = data_model_str_arr.to_vec();
     let modification_split = split_u64_into_i32s(fe.modified_date);
@@ -244,13 +203,7 @@ fn prepare_data_model_video_optimizer_crop(fe: VideoCropEntry) -> Option<RowCont
             new_width,
             new_height,
             pixels_diff,
-            format!(
-                "{}x{} ({}x{})",
-                new_width,
-                new_height,
-                fe.width as i32 - new_width,
-                fe.height as i32 - new_height
-            ),
+            format!("{}x{} ({}x{})", new_width, new_height, fe.width as i32 - new_width, fe.height as i32 - new_height),
         )
     };
 
@@ -264,10 +217,7 @@ fn prepare_data_model_video_optimizer_crop(fe: VideoCropEntry) -> Option<RowCont
         format_duration_opt(Some(fe.duration)).into(),
         format_bitrate_opt(fe.bitrate).into(),
         get_dt_timestamp_string(fe.modified_date).into(),
-        fe.thumbnail_path
-            .as_ref()
-            .map_or_default(|e| e.to_string_lossy().to_string())
-            .into(),
+        fe.thumbnail_path.as_ref().map_or_default(|e| e.to_string_lossy().to_string()).into(),
     ];
     let data_model_str = data_model_str_arr.to_vec();
     let modification_split = split_u64_into_i32s(fe.modified_date);

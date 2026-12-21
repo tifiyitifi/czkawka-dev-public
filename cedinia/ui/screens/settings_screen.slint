@@ -1,5 +1,3 @@
-import { IconLabel } from "../components/icon_label.slint";
-import { Icons } from "../globals/icons.slint";
 import { Fonts } from "../globals/fonts.slint";
 import { CediniaColors } from "../globals/colors.slint";
 import { Divider } from "../components/divider.slint";
@@ -238,12 +236,12 @@ export component SettingsScreen {
                 padding-right: 12px;
                 spacing: 8px;
 
-                IconLabel {
-                    icon: Icons.bell;
-                    text: Translations.notifications_disabled_banner_text;
+                Text {
+                    text: "🔔 " + Translations.notifications_disabled_banner_text;
                     color: CediniaColors.warning;
-                    font_size: Fonts.body_lg;
-                    font_weight: Fonts.semibold;
+                    font-size: Fonts.body_lg;
+                    font-weight: Fonts.semibold;
+                    vertical-alignment: TextVerticalAlignment.center;
                     horizontal-stretch: 1.0;
                 }
                 VerticalLayout {
@@ -361,7 +359,7 @@ export component SettingsScreen {
                     spacing: 0px;
 
 
-                    ToolGroupHeader { label: Translations.settings_duplicates_header_text; icon: Icons.folder_open; }
+                    ToolGroupHeader { label: Translations.settings_duplicates_header_text; emoji: "📂"; }
 
                     SegmentRow {
                         label: Translations.settings_check_method_text;
@@ -379,7 +377,7 @@ export component SettingsScreen {
                     Divider {}
 
 
-                    ToolGroupHeader { label: Translations.settings_similar_images_header_text; icon: Icons.picture; }
+                    ToolGroupHeader { label: Translations.settings_similar_images_header_text; emoji: "🖼"; }
 
                     SegmentRow {
                         label: Translations.settings_similarity_preset_text;
@@ -432,7 +430,7 @@ export component SettingsScreen {
                     Divider {}
 
 
-                    ToolGroupHeader { label: Translations.settings_big_files_header_text; icon: Icons.archive; }
+                    ToolGroupHeader { label: Translations.settings_big_files_header_text; emoji: "📦"; }
 
                     SegmentRow {
                         label: Translations.settings_search_mode_text;
@@ -449,7 +447,7 @@ export component SettingsScreen {
                     Divider {}
 
 
-                    ToolGroupHeader { label: Translations.settings_same_music_header_text; icon: Icons.music; }
+                    ToolGroupHeader { label: Translations.settings_same_music_header_text; emoji: "🎵"; }
 
                     CategoryLabel { label: Translations.settings_music_compare_tags_label_text; }
                     ToggleRow { label: Translations.settings_music_title_text;   value <=> SameMusicSettings.title; }
@@ -479,13 +477,12 @@ export component SettingsScreen {
                         background: CediniaColors.warning.with-alpha(0.10);
                         border-width: 1px;
                         border-color: CediniaColors.warning.with-alpha(0.40);
-                        Image {
+                        Text {
                             x: 12px;
-                            y: (parent.height - self.height) / 2;
-                            source: Icons.warning;
-                            colorize: CediniaColors.warning;
-                            width: 18px;
-                            height: 18px;
+                            y: (parent.height - self.preferred-height) / 2;
+                            text: "⚠";
+                            color: CediniaColors.warning;
+                            font-size: Fonts.subtitle;
                         }
                         fp_text := Text {
                             x: 32px;
@@ -500,7 +497,7 @@ export component SettingsScreen {
                     Divider {}
 
 
-                    ToolGroupHeader { label: Translations.settings_temporary_files_header_text; icon: Icons.trash; }
+                    ToolGroupHeader { label: Translations.settings_temporary_files_header_text; emoji: "🗑"; }
 
                     CategoryLabel { label: Translations.settings_temporary_files_extensions_label_text; }
 
@@ -533,7 +530,7 @@ export component SettingsScreen {
                     Divider {}
 
 
-                    ToolGroupHeader { label: Translations.settings_broken_files_header_text; icon: Icons.warning; }
+                    ToolGroupHeader { label: Translations.settings_broken_files_header_text; emoji: "⚠"; }
 
                     Rectangle {
                         height: note_text.preferred-height + 16px;
@@ -564,7 +561,7 @@ export component SettingsScreen {
                     Divider {}
 
 
-                    ToolGroupHeader { label: Translations.settings_similar_videos_header_text; icon: Icons.video; }
+                    ToolGroupHeader { label: Translations.settings_similar_videos_header_text; emoji: "🎬"; }
 
                     SegmentRow {
                         label: Translations.settings_similar_videos_audio_preset_text;
@@ -575,12 +572,12 @@ export component SettingsScreen {
                     Divider {}
 
 
-                    ToolGroupHeader { label: Translations.settings_disk_usage_header_text; icon: Icons.chart; }
+                    ToolGroupHeader { label: Translations.settings_disk_usage_header_text; emoji: "📊"; }
                     ToggleRow { label: Translations.settings_disk_usage_accurate_categories_text; value <=> DiskUsageSettings.accurate_categories; }
                     Divider {}
 
 
-                    ToolGroupHeader { label: Translations.settings_bad_names_header_text; icon: Icons.edit; }
+                    ToolGroupHeader { label: Translations.settings_bad_names_header_text; emoji: "✏"; }
 
                     CategoryLabel { label: Translations.settings_bad_names_checks_label_text; }
                     ToggleRow { label: Translations.settings_bad_names_uppercase_ext_text; value <=> BadNamesSettings.uppercase_extension; }
@@ -627,7 +624,7 @@ export component SettingsScreen {
                             spacing: 4px;
                             alignment: LayoutAlignment.center;
                             Text {
-                                text: "Cedinia 12.0.2";
+                                text: "Cedinia 12.1.0";
                                 color: CediniaColors.text_primary;
                                 font-size: Fonts.title_lg;
                                 font-weight: Fonts.bold;
@@ -706,11 +703,10 @@ export component SettingsScreen {
                                 alignment: LayoutAlignment.center;
                                 horizontal-stretch: 1.0;
                                 spacing: 2px;
-                                IconLabel {
-                                    icon: Icons.lock;
-                                    text: Translations.permission_title_text;
+                                Text {
+                                    text: "🔒 " + Translations.permission_title_text;
                                     color: CediniaColors.text_primary;
-                                    font_size: Fonts.label_lg;
+                                    font-size: Fonts.label_lg;
                                 }
                                 Text {
                                     text: AppState.storage_permission_granted

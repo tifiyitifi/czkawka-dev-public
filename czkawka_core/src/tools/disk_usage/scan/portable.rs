@@ -1,19 +1,13 @@
-use std::{
-    fs,
-    path::{Path, PathBuf},
-    sync::atomic::Ordering,
-};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
 
 use rayon::prelude::*;
 
-use crate::{
-    common::progress_stop_handler::check_if_stop_received,
-    tools::disk_usage::{
-        category::FileCategory,
-        scan::{ScanContext, TreeSource},
-        tree::{DiskNode, DiskTree},
-    },
-};
+use crate::common::progress_stop_handler::check_if_stop_received;
+use crate::tools::disk_usage::category::FileCategory;
+use crate::tools::disk_usage::scan::{ScanContext, TreeSource};
+use crate::tools::disk_usage::tree::{DiskNode, DiskTree};
 
 pub(crate) struct PortableSource;
 
@@ -59,11 +53,7 @@ fn scan_directory(path: &Path, name: &str, context: &ScanContext) -> DiskNode {
             children.push(DiskNode::symlink(entry_name));
         } else {
             children.push(match entry.metadata() {
-                Ok(metadata) => DiskNode::file(
-                    entry_name,
-                    metadata.len(),
-                    file_category(&entry_path, metadata.len(), context),
-                ),
+                Ok(metadata) => DiskNode::file(entry_name, metadata.len(), file_category(&entry_path, metadata.len(), context)),
                 Err(_) => DiskNode::inaccessible(entry_name),
             });
         }
@@ -77,13 +67,12 @@ fn scan_directory(path: &Path, name: &str, context: &ScanContext) -> DiskNode {
     DiskNode::directory(name, children)
 }
 
-pub(crate) fn is_excluded(path: &Path, is_directory: bool, context: &ScanContext) -> bool {
+fn is_excluded(path: &Path, is_directory: bool, context: &ScanContext) -> bool {
     if !context.ignore_excluded_items && context.excluded_items.is_excluded(path) {
         return true;
     }
     if is_directory {
-        (!context.ignore_excluded_directories && context.directories.is_excluded_dir(path))
-            || is_on_other_filesystem(path, context)
+        (!context.ignore_excluded_directories && context.directories.is_excluded_dir(path)) || is_on_other_filesystem(path, context)
     } else {
         !context.ignore_excluded_directories && context.directories.is_excluded_file(path)
     }
@@ -91,8 +80,7 @@ pub(crate) fn is_excluded(path: &Path, is_directory: bool, context: &ScanContext
 
 #[cfg(target_family = "unix")]
 fn is_on_other_filesystem(path: &Path, context: &ScanContext) -> bool {
-    context.directories.exclude_other_filesystems()
-        && context.directories.is_on_other_filesystems(path).unwrap_or(false)
+    context.directories.exclude_other_filesystems() && context.directories.is_on_other_filesystems(path).unwrap_or(false)
 }
 
 #[cfg(not(target_family = "unix"))]
@@ -100,7 +88,7 @@ fn is_on_other_filesystem(_path: &Path, _context: &ScanContext) -> bool {
     false
 }
 
-pub(crate) fn file_category(path: &Path, size: u64, context: &ScanContext) -> FileCategory {
+fn file_category(path: &Path, size: u64, context: &ScanContext) -> FileCategory {
     let by_extension = FileCategory::from_path(path);
     if by_extension == FileCategory::Other && context.content_detection.should_read_header(size) {
         FileCategory::from_content(path).unwrap_or(FileCategory::Other)

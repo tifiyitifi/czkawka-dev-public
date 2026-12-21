@@ -1,0 +1,12 @@
+# Private terms that the local file gate must reject.
+#
+# One term per line, matched case-insensitively as a substring of every added
+# line, file name and commit message. Lines starting with # are ignored.
+#
+# Copy this file to .ai_tmp/local_text/deny-list.txt (script/install-git-hooks.ps1
+# does that on first install) and add the real names that must never be
+# published: account and folder names, download-site titles, series and batch
+# names, and anything else that identifies this machine or its owner.
+#
+# Never commit the filled-in list. .ai_tmp/ is gitignored, and this example file
+# is the only version that belongs in the repository.

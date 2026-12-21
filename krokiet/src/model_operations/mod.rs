@@ -2,10 +2,9 @@ pub mod model_processor;
 
 use slint::{ComponentHandle, Model, ModelRc};
 
-use crate::{
-    GuiState, MainWindow, SingleMainListModel, connect_row_selection::checker::get_number_of_enabled_items,
-    simpler_model::SimplerSingleMainListModel,
-};
+use crate::connect_row_selection::checker::get_number_of_enabled_items;
+use crate::simpler_model::SimplerSingleMainListModel;
+use crate::{ActiveTab, GuiState, MainWindow, SingleMainListModel};
 
 pub type ProcessingResult = Vec<(usize, SimplerSingleMainListModel, Option<Result<(), String>>)>;
 
@@ -40,10 +39,7 @@ impl DebugPrintModelRc for ModelRc<SingleMainListModel> {
 }
 
 // Removes orphan items in groups
-pub(crate) fn remove_single_items_in_groups(
-    mut items: Vec<SingleMainListModel>,
-    have_header: bool,
-) -> Vec<SingleMainListModel> {
+pub(crate) fn remove_single_items_in_groups(mut items: Vec<SingleMainListModel>, have_header: bool) -> Vec<SingleMainListModel> {
     // When have header, we must also throw out orphaned items
     if have_header && !items.is_empty() {
         // First row must be header
@@ -92,6 +88,28 @@ pub(crate) fn remove_single_items_in_groups(
     }
 
     items
+}
+
+// QR one-file groups are valid results, so only headers without files are stale there.
+pub(crate) fn clean_groups(active_tab: ActiveTab, items: Vec<SingleMainListModel>) -> Vec<SingleMainListModel> {
+    if active_tab == ActiveTab::ImagesWithQr {
+        remove_empty_groups(&items)
+    } else {
+        remove_single_items_in_groups(items, active_tab.get_is_header_mode())
+    }
+}
+
+fn remove_empty_groups(items: &[SingleMainListModel]) -> Vec<SingleMainListModel> {
+    let mut cleaned = Vec::with_capacity(items.len());
+    let mut index = 0;
+    while index < items.len() {
+        let end = items[index + 1..].iter().position(|row| row.header_row).map_or(items.len(), |offset| index + 1 + offset);
+        if !items[index].header_row || end > index + 1 {
+            cleaned.extend(items[index..end].iter().cloned());
+        }
+        index = end;
+    }
+    cleaned
 }
 
 pub struct CheckedItemsInfo {
@@ -258,6 +276,28 @@ mod tests {
         items[0].filled_header_row = true;
         let result = remove_single_items_in_groups(items.clone(), true);
         assert_eq!(result.len(), 4);
+    }
+
+    #[test]
+    fn qr_cleanup_keeps_one_file_groups_and_drops_empty_headers() {
+        let mut items = get_model_vec(5);
+        items[0].header_row = true;
+        items[2].header_row = true;
+        items[3].header_row = true;
+        let result = clean_groups(ActiveTab::ImagesWithQr, items);
+        assert_eq!(result.len(), 4);
+        assert!(result[0].header_row);
+        assert!(!result[1].header_row);
+        assert!(result[2].header_row);
+        assert!(!result[3].header_row);
+    }
+
+    #[test]
+    fn duplicate_cleanup_still_drops_one_file_groups() {
+        let mut items = get_model_vec(2);
+        items[0].header_row = true;
+        let result = clean_groups(ActiveTab::DuplicateFiles, items);
+        assert!(result.is_empty());
     }
 
     #[test]

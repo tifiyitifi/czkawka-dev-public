@@ -1,27 +1,18 @@
-use std::{
-    path::MAIN_SEPARATOR,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
-    thread,
-};
+use std::path::MAIN_SEPARATOR;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread;
 
 use crossbeam_channel::Sender;
 use czkawka_core::common::progress_data::ProgressData;
 use slint::{ComponentHandle, Weak};
 
-use crate::{
-    ActiveTab, Callabler, GuiState, MainWindow,
-    model_operations::model_processor::{MessageType, ModelProcessor, ProcessFunction},
-    simpler_model::{SimplerSingleMainListModel, ToSimplerVec},
-};
+use crate::model_operations::model_processor::{MessageType, ModelProcessor, ProcessFunction};
+use crate::shared_models::SharedModels;
+use crate::simpler_model::{SimplerSingleMainListModel, ToSimplerVec};
+use crate::{ActiveTab, Callabler, GuiState, MainWindow};
 
-pub(crate) fn connect_delete_button(
-    app: &MainWindow,
-    progress_sender: Sender<ProgressData>,
-    stop_flag: Arc<AtomicBool>,
-) {
+pub(crate) fn connect_delete_button(app: &MainWindow, progress_sender: Sender<ProgressData>, stop_flag: Arc<AtomicBool>, shared_models: Arc<std::sync::Mutex<SharedModels>>) {
     let a = app.as_weak();
     app.global::<Callabler>().on_delete_selected_items(move || {
         let weak_app = a.clone();
@@ -30,8 +21,13 @@ pub(crate) fn connect_delete_button(
         stop_flag.store(false, Ordering::Relaxed);
         let app = a.upgrade().expect("Failed to upgrade app :(");
         let active_tab = app.global::<GuiState>().get_active_tab();
-        if active_tab == ActiveTab::FileSearch {
-            crate::file_search::delete_selected(&app, false);
+        // fork: similar-images-antidupl
+        if active_tab == ActiveTab::SimilarImagesAntiDupl {
+            crate::features::similar_images_antidupl::actions::delete_checked(&app, &shared_models);
+            return;
+        }
+        // fork: images-with-qr - archive members are read only.
+        if active_tab == ActiveTab::ImagesWithQr && app.global::<GuiState>().get_images_with_qr_archive_mode() {
             return;
         }
 
@@ -40,11 +36,7 @@ pub(crate) fn connect_delete_button(
     });
 }
 
-pub(crate) fn connect_trash_button(
-    app: &MainWindow,
-    progress_sender: Sender<ProgressData>,
-    stop_flag: Arc<AtomicBool>,
-) {
+pub(crate) fn connect_trash_button(app: &MainWindow, progress_sender: Sender<ProgressData>, stop_flag: Arc<AtomicBool>, shared_models: Arc<std::sync::Mutex<SharedModels>>) {
     let a = app.as_weak();
     app.global::<Callabler>().on_trash_selected_items(move || {
         let weak_app = a.clone();
@@ -53,8 +45,13 @@ pub(crate) fn connect_trash_button(
         stop_flag.store(false, Ordering::Relaxed);
         let app = a.upgrade().expect("Failed to upgrade app :(");
         let active_tab = app.global::<GuiState>().get_active_tab();
-        if active_tab == ActiveTab::FileSearch {
-            crate::file_search::delete_selected(&app, true);
+        // fork: similar-images-antidupl
+        if active_tab == ActiveTab::SimilarImagesAntiDupl {
+            crate::features::similar_images_antidupl::actions::delete_checked(&app, &shared_models);
+            return;
+        }
+        // fork: images-with-qr - archive members are read only.
+        if active_tab == ActiveTab::ImagesWithQr && app.global::<GuiState>().get_images_with_qr_archive_mode() {
             return;
         }
 
@@ -64,17 +61,9 @@ pub(crate) fn connect_trash_button(
 }
 
 impl ModelProcessor {
-    fn delete_selected_items(
-        self,
-        remove_to_trash: bool,
-        progress_sender: Sender<ProgressData>,
-        weak_app: Weak<MainWindow>,
-        stop_flag: Arc<AtomicBool>,
-    ) {
+    fn delete_selected_items(self, remove_to_trash: bool, progress_sender: Sender<ProgressData>, weak_app: Weak<MainWindow>, stop_flag: Arc<AtomicBool>) {
         let is_empty_folder_tab = self.active_tab == ActiveTab::EmptyFolders;
-        let model = self
-            .active_tab
-            .get_tool_model(&weak_app.upgrade().expect("Failed to upgrade app :("));
+        let model = self.active_tab.get_tool_model(&weak_app.upgrade().expect("Failed to upgrade app :("));
         let simpler_model = model.to_simpler_enumerated_vec();
         thread::spawn(move || {
             let path_idx = self.active_tab.get_str_path_idx();
@@ -123,10 +112,10 @@ mod tests {
     use slint::{Model, ModelRc, VecModel};
 
     use super::*;
-    use crate::{
-        SingleMainListModel, common::create_model_from_model_vec, simpler_model::ToSlintModel,
-        test_common::get_model_vec,
-    };
+    use crate::SingleMainListModel;
+    use crate::common::create_model_from_model_vec;
+    use crate::simpler_model::ToSlintModel;
+    use crate::test_common::get_model_vec;
 
     impl ModelProcessor {
         pub(crate) fn process_deletion_test(
@@ -166,12 +155,7 @@ mod tests {
 
             let (new_simple_model, errors, items_deleted) = Self::remove_processed_items_from_model(output);
 
-            Some((
-                new_simple_model.to_vec_model(),
-                errors,
-                items_queued_to_delete,
-                items_deleted,
-            ))
+            Some((new_simple_model.to_vec_model(), errors, items_queued_to_delete, items_deleted))
         }
     }
 
@@ -196,8 +180,7 @@ mod tests {
         model[3].val_str = ModelRc::new(VecModel::from(vec!["test_error".to_string().into(); 10]));
         let model = create_model_from_model_vec(&model);
         let processor = ModelProcessor::new(ActiveTab::EmptyFolders);
-        let (new_model, errors, items_queued_to_delete, items_deleted) =
-            processor.process_deletion_test(false, progress, model).unwrap();
+        let (new_model, errors, items_queued_to_delete, items_deleted) = processor.process_deletion_test(false, progress, model).unwrap();
 
         assert_eq!(new_model.len(), 8);
         assert_eq!(errors.len(), 1);

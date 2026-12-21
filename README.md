@@ -1,3 +1,110 @@
+# Czkawka ImgPlus
+
+Czkawka ImgPlus 是基于 [Czkawka](https://github.com/qarmin/czkawka) 的 Windows 分支，保留上游完整的清理工具集，
+并增加了面向图片整理和比对的工具与操作方式。
+
+> **这是分支版本，不是官方 Czkawka。** 官方项目是 [qarmin/czkawka](https://github.com/qarmin/czkawka)。
+> 本分支与上游作者无关，上游项目不为其提供支持。
+
+维护目标是 Windows 便携包：解压后直接运行，无需安装。本项目提供 Krokiet 桌面界面
+（`czkawka-imgplus.exe`）和命令行界面（`czkawka-imgplus-cli.exe`）。
+
+GTK 前端、Android 应用以及非 Windows 平台的发布产物不由本项目维护。
+
+## 本分支新增的功能
+
+### 新增工具
+
+- **相似图像（AntiDupl）**：独立标签页，用来比较内容相似但未必完全相同的图片。
+  - 结果可在列表和缩略图网格之间切换，缩略图大小可调。
+  - 比对页面可选择横向或纵向布局，支持缩放和拖动，并可切换差异、分屏、叠加显示。
+  - 详情区显示两张图片的差异值、文件大小、分辨率、块效应和模糊度，并给出建议保留哪一张。
+  - 支持批量浏览分组和组内两两组合，键盘和按钮都能切换。
+  - 操作键 `1` 到 `6` 分别对应：删除左图、删除右图、两张都删、用左图替换右图、忽略当前对、
+    用右图替换左图。按键可以自定义。
+  - 删除、替换和忽略都可以撤销和重做；删除的文件最终移入系统回收站，忽略的对会被记住。
+  - 可以设置哪些路径互相比较（路径分组），并保存、加载不同的路径配置。
+  - 扫描历史会保留最近若干次扫描，可查看、加载、删除或按原设置重新运行。
+  - 可选检测旋转和镜像后的重复图片。
+
+- **带二维码的图像**：找出画面里包含二维码的图片，先按二维码内容分组，同一内容里再按画面相似度细分。
+  - 既能扫描普通图片，也能扫描漫画压缩包：`.zip`、`.jar`、`.cbz`、`.7z`、`.cb7`、`.rar`、`.cbr`。
+    压缩包格式按内容识别，不依赖扩展名。
+  - 压缩包扫描是只读的。结果默认按压缩包分组，也可以开启同一压缩包内或跨压缩包的页面比较。
+  - 可以勾选压缩包里的页面并删除：删除前会显示改写计划和所需空间，ZIP 会重写并校验后替换，
+    旧包移入回收站；RAR 和 7z 源会转换为 ZIP/CBZ。删除后结果原地刷新，不需要重新扫描。
+  - 支持按列对整组结果排序。
+  - 重复扫描同一批压缩包时会复用未变化页面的已有结果，减少重复处理。
+
+### 界面与操作改进
+
+- **缩略图网格视图**：相似图像、相似图像（AntiDupl）和带二维码的图像结果页都提供列表/网格切换。
+- **统一的结果选择方式**：列表和网格都支持 Ctrl/Shift 点选、鼠标框选、对整组结果右键操作，以及键盘导航。
+- **可调整的路径面板**：底部的包含/排除路径面板可以拖动调整高度。
+- **独立的应用标识**：窗口标题和设置、缓存目录都与上游分开，不会和已安装的上游 Krokiet 混在一起。
+
+## 上游已有的功能（全部保留）
+
+以下上游工具在本分支中仍然可用，行为与上游一致：
+
+- **重复文件**：按文件名、大小或哈希查找重复文件
+- **空文件夹**、**空文件**、**临时文件**
+- **大文件**：找出指定位置中最大的若干个文件
+- **相似图像**：找出不完全相同但相似的图片
+- **相似视频**：查找视觉相似的视频
+- **重复音乐**：按标签或内容查找相似音乐
+- **无效的符号链接**、**损坏的文件**、**错误的扩展名**、**不规范的名称**
+- **EXIF 移除器**：移除多种文件类型的 EXIF 元数据
+- **视频优化器**：裁剪静态部分并把视频转换为更高效的格式
+
+命令行界面保留上游的全部功能；本分支新增的相似图像（AntiDupl）和带二维码的图像两个工具只在
+Krokiet 桌面界面中提供。
+
+## 设置与缓存
+
+本分支使用独立的应用名：
+
+- Windows 设置：`%APPDATA%\Qarmin\Czkawka ImgPlus\config`
+- Windows 缓存：`%LOCALAPPDATA%\Qarmin\Czkawka ImgPlus\cache`
+
+显式设置的 `CZKAWKA_CONFIG_PATH` 和 `CZKAWKA_CACHE_PATH` 仍然优先。AntiDupl 的扫描历史在程序目录可写时
+保存到 `<exe>/history/similar_images_antidupl/`，否则保存到缓存目录。
+
+## 从源码构建
+
+Windows 构建需要 Rust 1.99.0（MSVC 目标）、Visual Studio Build Tools（含 C++ 工作负载）和 Windows SDK；
+视频工具还需要 `PATH` 中有 `ffmpeg` 和 `ffprobe`。
+
+```powershell
+cargo build --release --bin krokiet --bin czkawka_cli
+```
+
+质量检查：
+
+```powershell
+just fix
+cargo test -p czkawka_core -p krokiet
+```
+
+## 更多文档
+
+- `docs/build.md`：本地构建、安装与测试命令
+- `docs/release.md`：发布标识与打包流程
+- `docs/features/`：本分支功能的规格与测试说明
+
+## 致谢与许可
+
+Czkawka ImgPlus 基于 qarmin 和各位贡献者开发的 Czkawka。许可安排沿用上游项目，详见下方上游 README 的
+License 一节。
+
+---
+
+## 上游 README（原样复制）
+
+以下内容从上游 [qarmin/czkawka](https://github.com/qarmin/czkawka) 的 README 原样复制（原文为英文），
+仅作参考。因为是纯复制，它可能与本项目的实际情况不符：其中描述的功能、支持平台、链接、支持渠道和捐赠信息
+并不一定适用于 Czkawka ImgPlus。
+
 <div align="center"><img src="https://github.com/user-attachments/assets/f5e4b290-d001-4cf4-9f52-dab65a30e441" alt="krokiet_logo" width="600" /></div>
      
 **Krokiet** ((IPA: [ˈkrɔcɛt]), "croquette" in Polish) new generation GUI frontend, simple, multiplatform, fast and free app to remove unnecessary files from your computer.
@@ -45,11 +152,11 @@
 
 ![Czkawka](https://github.com/user-attachments/assets/b0409515-1bec-4e13-8fac-7bdfa15f5848)
 
-Changelog about each version can be found in [CHANGELOG.md](CHANGELOG.md).
+Changelog about each version can be found in [CHANGELOG.md](Changelog.md).
 
 New releases can be found in [Github releases](https://github.com/qarmin/czkawka/releases) and nightly builds also in [Nightly releases](https://github.com/qarmin/czkawka/releases/tag/Nightly)
 
-You can read more about the 12.0 release, its new features, and the issues that were fixed in the following articles:
+You can read more about the 12.1 release, its new features, and the issues that were fixed in the following articles:
 - English article - https://medium.com/@qarmin/krokiet-czkawka-12-0-6fa09c43c3b9
 - Polish article - https://medium.com/@qarmin/krokiet-czkawka-12-0-c5dad2116793
 

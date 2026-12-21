@@ -7,10 +7,13 @@ pub mod duplicate;
 pub mod empty_files;
 pub mod empty_folder;
 pub mod exif_remover;
-pub mod file_search;
+// fork: images-with-qr
+pub mod images_with_qr;
 pub mod invalid_symlinks;
 pub mod same_music;
 pub mod similar_images;
+// fork: similar-images-antidupl
+pub mod similar_images_antidupl;
 pub mod similar_videos;
 pub mod temporary;
 pub mod video_optimizer;

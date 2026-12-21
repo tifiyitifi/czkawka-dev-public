@@ -1,0 +1,130 @@
+import { Button } from "std-widgets.slint";
+import { ColorPalette } from "../../globals/color_palette.slint";
+import { FontSizes } from "../../globals/fonts.slint";
+import { Translations } from "../../globals/translations.slint";
+import { AntiDuplCallabler, AntiDuplState } from "actions.slint";
+
+export component AntiDuplDetails inherits Rectangle {
+    background: ColorPalette.scrim_background_color;
+
+    property <bool> ready: false;
+    Timer {
+        interval: 50ms;
+        running: !root.ready;
+        triggered => { root.ready = true; }
+    }
+
+    TouchArea {
+        width: 100%;
+        height: 100%;
+        clicked => {
+            if (root.ready && (self.mouse-x < card.x || self.mouse-x > card.x + card.width || self.mouse-y < card.y || self.mouse-y > card.y + card.height)) {
+                AntiDuplCallabler.close_details();
+            }
+        }
+    }
+
+    card := Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: 560px;
+        height: 360px;
+        background: ColorPalette.compare_loading_card_background;
+        border-radius: 8px;
+        border-width: 1px;
+        border-color: ColorPalette.compare_divider_color;
+
+        TouchArea { width: 100%; height: 100%; }
+
+        VerticalLayout {
+            padding: 16px;
+            spacing: 8px;
+
+            Text {
+                text: AntiDuplState.details_title;
+                font-size: FontSizes.header;
+                color: ColorPalette.compare_title_color;
+                horizontal-alignment: center;
+            }
+
+            HorizontalLayout {
+                height: 20px;
+                spacing: 6px;
+
+                Text {
+                    horizontal-stretch: 1;
+                    text: "";
+                }
+                Text {
+                    width: 170px;
+                    text: "1";
+                    color: ColorPalette.compare_left_value_color;
+                    font-size: FontSizes.small;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    width: 170px;
+                    text: "2";
+                    color: ColorPalette.compare_right_value_color;
+                    font-size: FontSizes.small;
+                    horizontal-alignment: center;
+                }
+            }
+
+            for row in AntiDuplState.details_rows : Rectangle {
+                height: 26px;
+                background: transparent;
+
+                HorizontalLayout {
+                    spacing: 6px;
+
+                    Text {
+                        horizontal-stretch: 1;
+                        text: row.label;
+                        color: ColorPalette.hint_color;
+                        font-size: FontSizes.small;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    Text {
+                        width: 170px;
+                        text: row.left;
+                        color: row.left_better ? ColorPalette.compare_better_color : (row.right_better ? ColorPalette.compare_worse_color : ColorPalette.compare_title_color);
+                        font-size: FontSizes.small;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    Text {
+                        width: 170px;
+                        text: row.right;
+                        color: row.right_better ? ColorPalette.compare_better_color : (row.left_better ? ColorPalette.compare_worse_color : ColorPalette.compare_title_color);
+                        font-size: FontSizes.small;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+            }
+
+            Text {
+                height: 34px;
+                text: AntiDuplState.details_recommendation;
+                color: ColorPalette.compare_title_color;
+                font-size: FontSizes.normal;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
+
+            HorizontalLayout {
+                alignment: center;
+
+                Button {
+                    text: Translations.antidupl_hotkeys_close_text;
+                    clicked => { AntiDuplCallabler.close_details(); }
+                }
+            }
+        }
+    }
+}

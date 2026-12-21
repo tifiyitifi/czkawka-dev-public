@@ -1,32 +1,26 @@
-use std::{collections::BTreeMap, env, path::PathBuf};
+use std::collections::{BTreeMap, HashSet};
+use std::env;
+use std::path::PathBuf;
 
-use czkawka_core::{
-    common::{
-        items::{DEFAULT_EXCLUDED_DIRECTORIES, DEFAULT_EXCLUDED_ITEMS},
-        model::{CheckingMethod, HashType},
-    },
-    localizer_core::LANGUAGE_LIST,
-    re_exported::{FilterType, HashAlg},
-    tools::{
-        big_file::SearchMode,
-        similar_images::GeometricInvariance,
-        similar_videos::{
-            DEFAULT_AUDIO_LENGTH_RATIO, DEFAULT_AUDIO_MAXIMUM_DIFFERENCE, DEFAULT_AUDIO_MIN_DURATION_SECONDS,
-            DEFAULT_AUDIO_SIMILARITY_PERCENT, DEFAULT_CROP_DETECT, DEFAULT_DURATION_TOLERANCE_PCT,
-            DEFAULT_MIN_MATCHING_WINDOWS, DEFAULT_SKIP_FORWARD_AMOUNT, DEFAULT_SUBCLIP_MIN_MATCH,
-            DEFAULT_VID_HASH_DURATION, DEFAULT_VIDEO_PERCENTAGE_FOR_THUMBNAIL, DEFAULT_WINDOW_COUNT,
-        },
-        temporary::DEFAULT_TEMP_EXTENSIONS_STR,
-        video_optimizer::{NoiseReductionMethod, VideoCodec, VideoCroppingMechanism, VideoOptimizerMode},
-    },
+use czkawka_core::common::items::{DEFAULT_EXCLUDED_DIRECTORIES, DEFAULT_EXCLUDED_ITEMS};
+use czkawka_core::common::model::{CheckingMethod, HashType};
+use czkawka_core::localizer_core::LANGUAGE_LIST;
+use czkawka_core::re_exported::{FilterType, HashAlg};
+use czkawka_core::tools::big_file::SearchMode;
+use czkawka_core::tools::similar_images::GeometricInvariance;
+use czkawka_core::tools::similar_videos::{
+    DEFAULT_AUDIO_LENGTH_RATIO, DEFAULT_AUDIO_MAXIMUM_DIFFERENCE, DEFAULT_AUDIO_MIN_DURATION_SECONDS, DEFAULT_AUDIO_SIMILARITY_PERCENT, DEFAULT_CROP_DETECT,
+    DEFAULT_DURATION_TOLERANCE_PCT, DEFAULT_MIN_MATCHING_WINDOWS, DEFAULT_SKIP_FORWARD_AMOUNT, DEFAULT_SUBCLIP_MIN_MATCH, DEFAULT_VID_HASH_DURATION,
+    DEFAULT_VIDEO_PERCENTAGE_FOR_THUMBNAIL, DEFAULT_WINDOW_COUNT,
 };
+use czkawka_core::tools::temporary::DEFAULT_TEMP_EXTENSIONS_STR;
+use czkawka_core::tools::video_optimizer::{NoiseReductionMethod, VideoCodec, VideoCroppingMechanism, VideoOptimizerMode};
 use home::home_dir;
 use serde::{Deserialize, Serialize};
 
-use crate::{
-    connect_translation::find_the_closest_language_idx_to_system,
-    settings::{combo_box::StringComboBoxItem, disk_usage::DiskUsageSettings, file_search::FileSearchSettings},
-};
+use crate::connect_translation::find_the_closest_language_idx_to_system;
+use crate::settings::combo_box::StringComboBoxItem;
+use crate::settings::disk_usage::DiskUsageSettings;
 
 pub const DEFAULT_MINIMUM_SIZE_KB: i32 = 16;
 pub const DEFAULT_MAXIMUM_SIZE_KB: i32 = i32::MAX;
@@ -43,6 +37,18 @@ pub const DEFAULT_WINDOW_WIDTH: u32 = 800;
 pub const DEFAULT_WINDOW_HEIGHT: u32 = 600;
 pub const DEFAULT_MIN_VIDEO_THUMBNAIL_POSITION_PERCENT: u8 = 1;
 pub const DEFAULT_MAX_VIDEO_THUMBNAIL_POSITION_PERCENT: u8 = 99;
+// fork: similar-images-antidupl
+pub const DEFAULT_ANTIDUPL_THUMBNAIL_SIZE: i32 = 128;
+pub const MIN_ANTIDUPL_THUMBNAIL_SIZE: i32 = 64;
+pub const MAX_ANTIDUPL_THUMBNAIL_SIZE: i32 = 256;
+pub const DEFAULT_ANTIDUPL_HISTORY_ENTRIES: i32 = 10;
+pub const MIN_ANTIDUPL_HISTORY_ENTRIES: i32 = 1;
+pub const MAX_ANTIDUPL_HISTORY_ENTRIES: i32 = 100;
+pub const DEFAULT_ANTIDUPL_PATH_CONFIG_ENTRIES: i32 = 50;
+pub const MIN_ANTIDUPL_PATH_CONFIG_ENTRIES: i32 = 5;
+pub const MAX_ANTIDUPL_PATH_CONFIG_ENTRIES: i32 = 200;
+pub const DEFAULT_BOTTOM_PANEL_HEIGHT: i32 = 180;
+pub const MIN_BOTTOM_PANEL_HEIGHT: i32 = 80;
 
 pub const PRESET_NUMBER: usize = 11; // 10 normal presets + 1 reserved preset for custom settings
 pub const RESERVER_PRESET_IDX: i32 = PRESET_NUMBER as i32 - 1; // 10 normal presets + 1 reserved preset for custom settings
@@ -54,6 +60,8 @@ pub struct SettingsCustom {
     pub included_paths: Vec<PathBuf>,
     #[serde(default)]
     pub included_paths_referenced: Vec<PathBuf>,
+    #[serde(default)]
+    pub included_paths_disabled: Vec<PathBuf>,
     #[serde(default = "default_excluded_paths")]
     pub excluded_paths: Vec<PathBuf>,
     #[serde(default = "default_excluded_items")]
@@ -90,8 +98,15 @@ pub struct SettingsCustom {
     pub hide_hard_links: bool,
     #[serde(default = "ttrue")]
     pub similar_images_show_image_preview: bool,
+    // fork: thumbnail-grid
+    #[serde(default)]
+    pub similar_images_grid_view: bool,
+    #[serde(default)]
+    pub images_with_qr_grid_view: bool,
     #[serde(default = "ttrue")]
     pub video_thumbnails_preview: bool,
+    #[serde(default = "default_bottom_panel_height")]
+    pub bottom_panel_height: i32,
     #[serde(default = "ttrue", alias = "video_thumbnails_unused_thumbnails")]
     pub clear_unused_video_thumbnails: bool,
     #[serde(default = "default_sub_hash_size")]
@@ -102,12 +117,56 @@ pub struct SettingsCustom {
     pub similar_images_sub_resize_algorithm: String,
     #[serde(default = "default_geometric_invariance")]
     pub similar_images_sub_geometric_invariance: String,
+    // fork: images-with-qr
+    #[serde(default)]
+    pub images_with_qr_scan_archives: bool,
+    #[serde(default = "ttrue")]
+    pub images_with_qr_group_by_archive: bool,
+    #[serde(default)]
+    pub images_with_qr_compare_within_archive: bool,
+    #[serde(default)]
+    pub images_with_qr_compare_across_archives: bool,
     #[serde(default)]
     pub similar_images_sub_ignore_same_size: bool,
     #[serde(default)]
     pub similar_images_sub_ignore_same_resolution: bool,
     #[serde(default = "default_image_similarity")]
     pub similar_images_sub_similarity: i32,
+    // fork: similar-images-antidupl
+    #[serde(default = "default_antidupl_difference", alias = "similar_images_antidupl_max_difference")]
+    pub similar_images_antidupl_current_difference: f32,
+    #[serde(default)]
+    pub similar_images_antidupl_detect_transformations: bool,
+    #[serde(default)]
+    pub similar_images_antidupl_ignore_same_size: bool,
+    #[serde(default)]
+    pub similar_images_antidupl_ignore_same_resolution: bool,
+    #[serde(default)]
+    pub similar_images_antidupl_dry_run: bool,
+    #[serde(default = "ttrue")]
+    pub similar_images_antidupl_grid_view: bool,
+    #[serde(default)]
+    pub similar_images_antidupl_compare_vertical: bool,
+    #[serde(default = "ttrue")]
+    pub similar_images_antidupl_prepare_compare_groups: bool,
+    #[serde(default = "default_antidupl_compare_image_share")]
+    pub similar_images_antidupl_compare_image_share: f32,
+    #[serde(default = "default_antidupl_thumbnail_size")]
+    pub similar_images_antidupl_thumbnail_size: i32,
+    #[serde(default = "ttrue")]
+    pub similar_images_antidupl_history_enabled: bool,
+    #[serde(default = "default_antidupl_history_entries")]
+    pub similar_images_antidupl_history_max_entries: i32,
+    #[serde(default)]
+    pub similar_images_antidupl_history_load_last: bool,
+    #[serde(default)]
+    pub similar_images_antidupl_hotkeys: String,
+    #[serde(default)]
+    pub similar_images_antidupl_path_config: crate::features::similar_images_antidupl::path_config::AntiDuplPathConfig,
+    #[serde(default = "ttrue")]
+    pub similar_images_antidupl_auto_save_path_config: bool,
+    #[serde(default = "default_antidupl_path_config_entries")]
+    pub similar_images_antidupl_path_config_max_entries: i32,
     #[serde(default = "default_duplicates_check_method")]
     pub duplicates_sub_check_method: String,
     #[serde(default = "default_duplicates_hash_type")]
@@ -184,10 +243,7 @@ pub struct SettingsCustom {
     pub similar_videos_skip_forward_amount: u32,
     #[serde(default = "default_similar_videos_vid_hash_duration")]
     pub similar_videos_vid_hash_duration: u32,
-    #[serde(
-        default = "default_similar_videos_crop_detect",
-        deserialize_with = "deserialize_crop_detect_bool"
-    )]
+    #[serde(default = "default_similar_videos_crop_detect", deserialize_with = "deserialize_crop_detect_bool")]
     pub similar_videos_crop_detect: bool,
     #[serde(default = "default_similar_videos_window_count")]
     pub similar_videos_window_count: u32,
@@ -263,8 +319,7 @@ pub struct SettingsCustom {
     pub ignored_exif_tags: String,
     #[serde(default = "default_temporary_files_extensions")]
     pub temporary_files_extensions: String,
-    /// Legacy per-preset column widths, only read to migrate them into `BasicSettings::column_sizes_fixed`.
-    #[serde(default, skip_serializing)]
+    #[serde(default)]
     pub column_sizes: BTreeMap<String, Vec<f32>>,
 
     #[serde(default)]
@@ -303,13 +358,23 @@ pub struct SettingsCustom {
 
     #[serde(default)]
     pub disk_usage: DiskUsageSettings,
-    #[serde(default)]
-    pub file_search: FileSearchSettings,
 }
 
 impl Default for SettingsCustom {
     fn default() -> Self {
         serde_json::from_str("{}").expect("Cannot fail creating {} from string")
+    }
+}
+
+impl SettingsCustom {
+    pub(crate) fn enabled_included_paths(&self) -> Vec<PathBuf> {
+        let disabled: HashSet<&PathBuf> = self.included_paths_disabled.iter().collect();
+        self.included_paths.iter().filter(|path| !disabled.contains(path)).cloned().collect()
+    }
+
+    pub(crate) fn enabled_reference_paths(&self) -> Vec<PathBuf> {
+        let disabled: HashSet<&PathBuf> = self.included_paths_disabled.iter().collect();
+        self.included_paths_referenced.iter().filter(|path| !disabled.contains(path)).cloned().collect()
     }
 }
 
@@ -351,15 +416,6 @@ pub struct BasicSettings {
     pub settings_load_windows_size_at_startup: bool,
     #[serde(default = "ttrue")]
     pub settings_load_tabs_sizes_at_startup: bool,
-    #[serde(default = "ttrue")]
-    pub fill_column_widths: bool,
-    #[serde(default)]
-    pub column_sizes_fixed: BTreeMap<String, Vec<f32>>,
-    #[serde(default)]
-    pub column_sizes_fill: BTreeMap<String, Vec<f32>>,
-    /// Columns that keep their pixel width in fill mode (middle click on the header toggles it)
-    #[serde(default)]
-    pub column_locked: BTreeMap<String, Vec<bool>>,
     #[serde(default = "default_manual_application_scale")]
     pub manual_application_scale: f32,
     #[serde(default = "default_use_manual_application_scale")]
@@ -368,6 +424,9 @@ pub struct BasicSettings {
     pub play_audio_on_scan_completion: bool,
     #[serde(default)]
     pub show_notification_on_scan_completion: bool,
+    // fork: result-selection
+    #[serde(default = "ttrue")]
+    pub show_shift_mark_confirmation: bool,
 
     // Select popup visibility - global (not per-preset)
     #[serde(default)]
@@ -432,10 +491,7 @@ fn default_included_paths() -> Vec<PathBuf> {
 }
 
 fn default_excluded_paths() -> Vec<PathBuf> {
-    let mut excluded_paths = DEFAULT_EXCLUDED_DIRECTORIES
-        .iter()
-        .map(PathBuf::from)
-        .collect::<Vec<_>>();
+    let mut excluded_paths = DEFAULT_EXCLUDED_DIRECTORIES.iter().map(PathBuf::from).collect::<Vec<_>>();
     excluded_paths.sort();
     excluded_paths
 }
@@ -453,10 +509,7 @@ fn deserialize_crop_detect_bool<'de, D: serde::Deserializer<'de>>(d: D) -> Resul
     impl serde::de::Visitor<'_> for BoolOrLegacyStr {
         type Value = bool;
         fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-            write!(
-                f,
-                "bool or legacy crop-detect string (\"none\"/\"letterbox\"/\"motion\")"
-            )
+            write!(f, "bool or legacy crop-detect string (\"none\"/\"letterbox\"/\"motion\")")
         }
         fn visit_bool<E: serde::de::Error>(self, v: bool) -> Result<bool, E> {
             Ok(v)
@@ -527,6 +580,25 @@ fn default_biggest_files() -> i32 {
 pub(crate) fn default_image_similarity() -> i32 {
     DEFAULT_IMAGE_SIMILARITY
 }
+
+fn default_antidupl_difference() -> f32 {
+    5.0
+}
+fn default_antidupl_thumbnail_size() -> i32 {
+    DEFAULT_ANTIDUPL_THUMBNAIL_SIZE
+}
+fn default_antidupl_compare_image_share() -> f32 {
+    0.65
+}
+fn default_antidupl_history_entries() -> i32 {
+    DEFAULT_ANTIDUPL_HISTORY_ENTRIES
+}
+fn default_antidupl_path_config_entries() -> i32 {
+    DEFAULT_ANTIDUPL_PATH_CONFIG_ENTRIES
+}
+fn default_bottom_panel_height() -> i32 {
+    DEFAULT_BOTTOM_PANEL_HEIGHT
+}
 fn default_excluded_items() -> String {
     DEFAULT_EXCLUDED_ITEMS.to_string()
 }
@@ -536,11 +608,82 @@ fn default_bad_names_restricted_charset() -> Vec<char> {
 }
 
 fn default_preset_names() -> Vec<String> {
-    let mut v = (0..(PRESET_NUMBER - 1))
-        .map(|x| format!("Preset {}", x + 1))
-        .collect::<Vec<_>>();
+    let mut v = (0..(PRESET_NUMBER - 1)).map(|x| format!("Preset {}", x + 1)).collect::<Vec<_>>();
     v.push(PRESET_NAME_RESERVED.to_string());
     v
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SettingsCustom;
+
+    #[test]
+    fn the_legacy_antidupl_difference_key_is_still_read() {
+        let settings: SettingsCustom = serde_json::from_str(r#"{"similar_images_antidupl_max_difference": 12.5}"#).unwrap();
+        assert!((settings.similar_images_antidupl_current_difference - 12.5).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn preparation_of_compare_groups_defaults_to_enabled() {
+        let settings: SettingsCustom = serde_json::from_str("{}").unwrap();
+        assert!(settings.similar_images_antidupl_prepare_compare_groups);
+    }
+
+    #[test]
+    fn settings_without_the_new_keys_load_the_defaults() {
+        let settings: SettingsCustom = serde_json::from_str(r#"{"images_with_qr_scan_archives": true}"#).unwrap();
+        assert!(settings.images_with_qr_group_by_archive);
+        assert!(!settings.images_with_qr_compare_within_archive);
+        assert!(!settings.images_with_qr_compare_across_archives);
+
+        let defaults = SettingsCustom::default();
+        assert!(defaults.images_with_qr_group_by_archive);
+        assert!(!defaults.images_with_qr_compare_within_archive);
+        assert!(!defaults.images_with_qr_compare_across_archives);
+    }
+
+    #[test]
+    fn a_disabled_compare_group_preparation_survives_a_round_trip() {
+        let settings = SettingsCustom {
+            similar_images_antidupl_prepare_compare_groups: false,
+            ..SettingsCustom::default()
+        };
+        let reloaded: SettingsCustom = serde_json::from_str(&serde_json::to_string(&settings).unwrap()).unwrap();
+        assert!(!reloaded.similar_images_antidupl_prepare_compare_groups);
+    }
+
+    #[test]
+    fn disabled_included_paths_survive_a_serialization_roundtrip() {
+        let json = r#"{
+            "included_paths": ["enabled", "disabled"],
+            "included_paths_disabled": ["disabled"]
+        }"#;
+        let settings: SettingsCustom = serde_json::from_str(json).unwrap();
+        assert_eq!(settings.included_paths_disabled, [std::path::PathBuf::from("disabled")]);
+        let serialized = serde_json::to_string(&settings).unwrap();
+        let reloaded: SettingsCustom = serde_json::from_str(&serialized).unwrap();
+        assert_eq!(reloaded.included_paths_disabled, settings.included_paths_disabled);
+    }
+
+    #[test]
+    fn an_old_config_without_disabled_paths_enables_every_path() {
+        let settings: SettingsCustom = serde_json::from_str(r#"{"included_paths": ["a"]}"#).unwrap();
+        assert!(settings.included_paths_disabled.is_empty());
+    }
+
+    #[test]
+    fn disabled_paths_are_removed_from_the_effective_scan_paths() {
+        let settings: SettingsCustom = serde_json::from_str(
+            r#"{
+                "included_paths": ["enabled", "disabled"],
+                "included_paths_referenced": ["disabled"],
+                "included_paths_disabled": ["disabled"]
+            }"#,
+        )
+        .unwrap();
+        assert_eq!(settings.enabled_included_paths(), [std::path::PathBuf::from("enabled")]);
+        assert!(settings.enabled_reference_paths().is_empty());
+    }
 }
 
 fn minimum_file_size() -> i32 {

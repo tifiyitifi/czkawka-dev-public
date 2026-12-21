@@ -1,4 +1,5 @@
-use std::{sync::Mutex, thread};
+use std::sync::Mutex;
+use std::thread;
 
 use log::debug;
 
@@ -8,10 +9,7 @@ static NUMBER_OF_THREADS: std::sync::LazyLock<Mutex<Option<usize>>> = std::sync:
 static ALL_AVAILABLE_THREADS: std::sync::LazyLock<Mutex<Option<usize>>> = std::sync::LazyLock::new(|| Mutex::new(None));
 
 pub fn get_number_of_threads() -> usize {
-    let data = NUMBER_OF_THREADS
-        .lock()
-        .expect("Cannot fail")
-        .expect("Should be set before get");
+    let data = NUMBER_OF_THREADS.lock().expect("Cannot fail").expect("Should be set before get");
     if data >= 1 { data } else { get_all_available_threads() }
 }
 
@@ -36,7 +34,7 @@ pub fn set_number_of_threads(thread_number: usize) {
             thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get)
         )
     } else {
-        String::new()
+        "".to_string()
     };
     debug!("Number of threads set to {thread_number}{additional_message}");
 

@@ -1,9 +1,8 @@
-use std::{collections::VecDeque, vec::Vec};
+use std::collections::VecDeque;
+use std::vec::Vec;
 
-use gtk4::{
-    Box as GtkBox, ComboBoxText, Dialog, Widget,
-    prelude::{Cast, ComboBoxExtManual, GtkWindowExt, IsA, WidgetExt},
-};
+use gtk4::prelude::{Cast, ComboBoxExtManual, GtkWindowExt, IsA, WidgetExt};
+use gtk4::{Box as GtkBox, ComboBoxText, Dialog, Widget};
 
 pub trait ComboBoxTraits {
     fn set_model_and_first<I, S>(&self, models: I)
@@ -31,10 +30,7 @@ pub trait DialogTraits {
 
 impl DialogTraits for Dialog {
     fn get_box_child(&self) -> GtkBox {
-        self.child()
-            .expect("Dialog has no child")
-            .downcast::<GtkBox>()
-            .expect("Dialog child is not Box")
+        self.child().expect("Dialog has no child").downcast::<GtkBox>().expect("Dialog child is not Box")
     }
 }
 
@@ -127,10 +123,7 @@ impl<P: IsA<Widget>> WidgetTraits for P {
         }
 
         fn collect_widgets(widget: &Widget, depth: usize, print_only_direct_children: bool) -> Vec<WidgetInfo> {
-            let mut result = vec![WidgetInfo {
-                depth,
-                widget: widget.clone(),
-            }];
+            let mut result = vec![WidgetInfo { depth, widget: widget.clone() }];
 
             if !print_only_direct_children || depth == 0 {
                 for child in widget.get_all_direct_children() {
@@ -154,10 +147,8 @@ impl<P: IsA<Widget>> WidgetTraits for P {
 
 #[cfg(test)]
 mod test {
-    use gtk4::{
-        Image, Label, Orientation,
-        prelude::{BoxExt, OrientableExt},
-    };
+    use gtk4::prelude::{BoxExt, OrientableExt};
+    use gtk4::{Image, Label, Orientation};
 
     use super::*;
 

@@ -1,31 +1,26 @@
+use std::collections::{BTreeMap, HashMap};
+use std::fs;
+use std::fs::{DirEntry, FileType, Metadata};
 #[cfg(target_family = "unix")]
 use std::os::unix::fs::MetadataExt;
-use std::{
-    collections::BTreeMap,
-    fs,
-    fs::{DirEntry, FileType, Metadata},
-    path::{Path, PathBuf},
-    sync::{Arc, atomic::AtomicBool},
-    time::UNIX_EPOCH,
-};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+use std::time::UNIX_EPOCH;
 
 use crossbeam_channel::Sender;
 use fun_time::fun_time;
 use log::debug;
 use rayon::prelude::*;
 
-use crate::{
-    common::{
-        directories::Directories,
-        extensions::Extensions,
-        items::ExcludedItems,
-        model::{CheckingMethod, FileEntry, ToolType},
-        progress_data::{ProgressData, ToolStage},
-        progress_stop_handler::{check_if_stop_received, prepare_thread_handler_common},
-        tool_data::CommonToolData,
-    },
-    flc,
-};
+use crate::common::directories::Directories;
+use crate::common::extensions::Extensions;
+use crate::common::items::ExcludedItems;
+use crate::common::model::{CheckingMethod, FileEntry, ToolType};
+use crate::common::progress_data::{ProgressData, ToolStage};
+use crate::common::progress_stop_handler::{check_if_stop_received, prepare_thread_handler_common};
+use crate::common::tool_data::CommonToolData;
+use crate::flc;
 
 #[derive(Copy, Clone, Eq, PartialEq, Debug)]
 pub enum Collect {
@@ -51,6 +46,7 @@ pub struct DirTraversalBuilder<'b, F> {
     maximal_file_size: Option<u64>,
     collect: Collect,
     recursive_search: bool,
+    root_recursion: Option<HashMap<PathBuf, bool>>,
     directories: Option<Directories>,
     excluded_items: Option<ExcludedItems>,
     extensions: Option<Extensions>,
@@ -66,6 +62,7 @@ pub struct DirTraversal<'b, F> {
     stop_flag: Arc<AtomicBool>,
     progress_sender: Option<&'b Sender<ProgressData>>,
     recursive_search: bool,
+    root_recursion: HashMap<PathBuf, bool>,
     directories: Directories,
     excluded_items: ExcludedItems,
     extensions: Extensions,
@@ -94,6 +91,7 @@ impl DirTraversalBuilder<'_, ()> {
             maximal_file_size: None,
             collect: Collect::Files,
             recursive_search: false,
+            root_recursion: None,
             directories: None,
             extensions: None,
             excluded_items: None,
@@ -149,6 +147,13 @@ impl<'b, F> DirTraversalBuilder<'b, F> {
         self
     }
 
+    /// Overrides the global recursion setting for individual root directories.
+    /// fork: similar-images-antidupl
+    pub(crate) fn root_recursion(mut self, root_recursion: HashMap<PathBuf, bool>) -> Self {
+        self.root_recursion = Some(root_recursion);
+        self
+    }
+
     pub(crate) fn group_by<G, T>(self, group_by: G) -> DirTraversalBuilder<'b, G>
     where
         G: Fn(&FileEntry) -> T,
@@ -163,6 +168,7 @@ impl<'b, F> DirTraversalBuilder<'b, F> {
             extensions: self.extensions,
             excluded_items: self.excluded_items,
             recursive_search: self.recursive_search,
+            root_recursion: self.root_recursion,
             maximal_file_size: self.maximal_file_size,
             minimal_file_size: self.minimal_file_size,
             collect: self.collect,
@@ -185,6 +191,7 @@ impl<'b, F> DirTraversalBuilder<'b, F> {
             excluded_items: self.excluded_items.expect("could not build"),
             extensions: self.extensions.unwrap_or_default(),
             recursive_search: self.recursive_search,
+            root_recursion: self.root_recursion.unwrap_or_default(),
             tool_type: self.tool_type,
             checking_method: self.checking_method,
         }
@@ -215,10 +222,7 @@ fn has_valid_utf8_path(path: &Path, warnings: &mut Vec<String>) -> bool {
     if path.to_str().is_some() {
         return true;
     }
-    warnings.push(flc!(
-        "core_skipping_non_utf8_path",
-        path = path.to_string_lossy().to_string()
-    ));
+    warnings.push(flc!("core_skipping_non_utf8_path", path = path.to_string_lossy().to_string()));
     false
 }
 
@@ -235,7 +239,11 @@ where
         let mut grouped_file_entries: BTreeMap<T, Vec<FileEntry>> = BTreeMap::new();
 
         // Add root folders and files for finding
-        let mut folders_to_check: Vec<PathBuf> = self.root_dirs.clone();
+        let mut folders_to_check: Vec<(PathBuf, bool)> = self
+            .root_dirs
+            .iter()
+            .map(|dir| (dir.clone(), self.root_recursion.get(dir).copied().unwrap_or(self.recursive_search)))
+            .collect();
         let mut files_to_check: Vec<PathBuf> = self.root_files.clone();
 
         let collect_stage = if self.tool_type == ToolType::EmptyFolders {
@@ -250,10 +258,10 @@ where
             directories,
             excluded_items,
             extensions,
-            recursive_search,
             minimal_file_size,
             maximal_file_size,
             stop_flag,
+            root_recursion,
             ..
         } = self;
 
@@ -284,26 +292,14 @@ where
                 }
                 (EntryType::Symlink, Collect::InvalidSymlinks) => {
                     progress_handler.increase_items(1);
-                    process_symlink_in_symlink_mode_path_check(
-                        &current_file,
-                        &metadata,
-                        &mut all_warnings,
-                        &mut file_results,
-                        &extensions,
-                        &excluded_items,
-                    );
+                    process_symlink_in_symlink_mode_path_check(&current_file, &metadata, &mut all_warnings, &mut file_results, &extensions, &excluded_items);
                 }
                 (EntryType::Symlink | EntryType::Dir | EntryType::Other, _) => {
                     // nothing to do
                 }
             }
         }
-        file_results.sort_by_cached_key(|fe| {
-            fe.path
-                .to_str()
-                .expect("path validated as UTF-8 while collecting file entries")
-                .to_owned()
-        });
+        file_results.sort_by_cached_key(|fe| fe.path.to_str().expect("path validated as UTF-8 while collecting file entries").to_owned());
         for fe in file_results {
             let key = (self.group_by)(&fe);
             grouped_file_entries.entry(key).or_default().push(fe);
@@ -319,7 +315,7 @@ where
             let segments: Vec<_> = folders_to_check
                 .into_par_iter()
                 .with_max_len(2) // Avoiding checking too many folders in batch
-                .map(|current_folder| {
+                .map(|(current_folder, may_recurse)| {
                     let mut dir_result = Vec::new();
                     let mut warnings = Vec::new();
                     let mut fe_result = Vec::new();
@@ -338,20 +334,11 @@ where
                         let Some(entry_data) = common_get_entry_data(&entry, &mut warnings, &current_folder) else {
                             continue;
                         };
-                        let Ok(file_type) = entry_data.file_type() else {
-                            continue;
-                        };
+                        let Ok(file_type) = entry_data.file_type() else { continue };
 
                         match (entry_type(file_type), collect) {
                             (EntryType::Dir, Collect::Files | Collect::InvalidSymlinks) => {
-                                process_dir_in_file_symlink_mode(
-                                    recursive_search,
-                                    entry_data,
-                                    &directories,
-                                    &mut dir_result,
-                                    &mut warnings,
-                                    &excluded_items,
-                                );
+                                process_dir_in_file_symlink_mode(may_recurse, entry_data, &directories, &root_recursion, &mut dir_result, &mut warnings, &excluded_items);
                             }
                             (EntryType::File, Collect::Files) => {
                                 counter += 1;
@@ -371,14 +358,7 @@ where
                             }
                             (EntryType::Symlink, Collect::InvalidSymlinks) => {
                                 counter += 1;
-                                process_symlink_in_symlink_mode(
-                                    entry_data,
-                                    &mut warnings,
-                                    &mut fe_result,
-                                    &extensions,
-                                    &directories,
-                                    &excluded_items,
-                                );
+                                process_symlink_in_symlink_mode(entry_data, &mut warnings, &mut fe_result, &extensions, &directories, &excluded_items);
                             }
                             (EntryType::Symlink, Collect::Files) | (EntryType::Other, _) => {
                                 // nothing to do
@@ -401,12 +381,7 @@ where
             for (segment, warnings, mut fe_result) in segments {
                 folders_to_check.extend(segment);
                 all_warnings.extend(warnings);
-                fe_result.sort_by_cached_key(|fe| {
-                    fe.path
-                        .to_str()
-                        .expect("path validated as UTF-8 while collecting file entries")
-                        .to_owned()
-                });
+                fe_result.sort_by_cached_key(|fe| fe.path.to_str().expect("path validated as UTF-8 while collecting file entries").to_owned());
                 for fe in fe_result {
                     let key = (self.group_by)(&fe);
                     grouped_file_entries.entry(key).or_default().push(fe);
@@ -416,10 +391,7 @@ where
 
         progress_handler.join_thread();
 
-        debug!(
-            "Collected {} files",
-            grouped_file_entries.values().map(Vec::len).sum::<usize>()
-        );
+        debug!("Collected {} files", grouped_file_entries.values().map(Vec::len).sum::<usize>());
 
         match collect {
             Collect::Files | Collect::InvalidSymlinks => DirTraversalResult::SuccessFiles {
@@ -533,14 +505,15 @@ fn process_file_in_file_mode_path_check(
 
 #[cfg_attr(target_family = "windows", expect(clippy::needless_pass_by_ref_mut))]
 fn process_dir_in_file_symlink_mode(
-    recursive_search: bool,
+    may_recurse: bool,
     entry_data: &DirEntry,
     directories: &Directories,
-    dir_result: &mut Vec<PathBuf>,
+    root_recursion: &HashMap<PathBuf, bool>,
+    dir_result: &mut Vec<(PathBuf, bool)>,
     warnings: &mut Vec<String>,
     excluded_items: &ExcludedItems,
 ) {
-    if !recursive_search {
+    if !may_recurse {
         return;
     }
 
@@ -565,7 +538,10 @@ fn process_dir_in_file_symlink_mode(
     #[cfg(windows)]
     let _ = warnings; // Silence unused variable warning on Windows
 
-    dir_result.push(dir_path);
+    // A nested included root is queued separately with its own recursion flag.
+    if !root_recursion.contains_key(&dir_path) {
+        dir_result.push((dir_path, true));
+    }
 }
 
 fn process_symlink_in_symlink_mode(
@@ -647,27 +623,16 @@ fn process_symlink_in_symlink_mode_path_check(
     fe_result.push(fe);
 }
 
-pub(crate) fn common_read_dir(
-    current_folder: &Path,
-    warnings: &mut Vec<String>,
-) -> Option<Vec<Result<DirEntry, std::io::Error>>> {
+pub(crate) fn common_read_dir(current_folder: &Path, warnings: &mut Vec<String>) -> Option<Vec<Result<DirEntry, std::io::Error>>> {
     match fs::read_dir(current_folder) {
         Ok(t) => Some(t.collect()),
         Err(e) => {
-            warnings.push(flc!(
-                "core_cannot_open_dir",
-                dir = current_folder.to_string_lossy().to_string(),
-                reason = e.to_string()
-            ));
+            warnings.push(flc!("core_cannot_open_dir", dir = current_folder.to_string_lossy().to_string(), reason = e.to_string()));
             None
         }
     }
 }
-pub(crate) fn common_get_entry_data<'a>(
-    entry: &'a Result<DirEntry, std::io::Error>,
-    warnings: &mut Vec<String>,
-    current_folder: &Path,
-) -> Option<&'a DirEntry> {
+pub(crate) fn common_get_entry_data<'a>(entry: &'a Result<DirEntry, std::io::Error>, warnings: &mut Vec<String>, current_folder: &Path) -> Option<&'a DirEntry> {
     let entry_data = match entry {
         Ok(t) => t,
         Err(e) => {
@@ -681,11 +646,7 @@ pub(crate) fn common_get_entry_data<'a>(
     };
     Some(entry_data)
 }
-pub(crate) fn common_get_metadata_dir(
-    entry_data: &DirEntry,
-    warnings: &mut Vec<String>,
-    current_folder: &Path,
-) -> Option<Metadata> {
+pub(crate) fn common_get_metadata_dir(entry_data: &DirEntry, warnings: &mut Vec<String>, current_folder: &Path) -> Option<Metadata> {
     let metadata: Metadata = match entry_data.metadata() {
         Ok(t) => t,
         Err(e) => {
@@ -704,37 +665,22 @@ pub(crate) fn common_get_metadata_from_path(path: &Path, warnings: &mut Vec<Stri
     let metadata: Metadata = match fs::metadata(path) {
         Ok(t) => t,
         Err(e) => {
-            warnings.push(flc!(
-                "core_cannot_read_metadata_file",
-                file = path.to_string_lossy().to_string(),
-                reason = e.to_string()
-            ));
+            warnings.push(flc!("core_cannot_read_metadata_file", file = path.to_string_lossy().to_string(), reason = e.to_string()));
             return None;
         }
     };
     Some(metadata)
 }
 
-pub(crate) fn get_modified_time(
-    metadata: &Metadata,
-    warnings: &mut Vec<String>,
-    current_file_name: &Path,
-    is_folder: bool,
-) -> u64 {
+pub(crate) fn get_modified_time(metadata: &Metadata, warnings: &mut Vec<String>, current_file_name: &Path, is_folder: bool) -> u64 {
     match metadata.modified() {
         Ok(t) => match t.duration_since(UNIX_EPOCH) {
             Ok(d) => d.as_secs(),
             Err(_inspected) => {
                 if is_folder {
-                    warnings.push(flc!(
-                        "core_folder_modified_before_epoch",
-                        name = current_file_name.to_string_lossy().to_string()
-                    ));
+                    warnings.push(flc!("core_folder_modified_before_epoch", name = current_file_name.to_string_lossy().to_string()));
                 } else {
-                    warnings.push(flc!(
-                        "core_file_modified_before_epoch",
-                        name = current_file_name.to_string_lossy().to_string()
-                    ));
+                    warnings.push(flc!("core_file_modified_before_epoch", name = current_file_name.to_string_lossy().to_string()));
                 }
                 0
             }
@@ -765,11 +711,7 @@ pub(crate) fn inode(_fe: &FileEntry) -> Option<u64> {
 
 #[cfg(target_family = "unix")]
 pub(crate) fn inode(fe: &FileEntry) -> Option<u64> {
-    if let Ok(meta) = fs::metadata(&fe.path) {
-        Some(meta.ino())
-    } else {
-        None
-    }
+    if let Ok(meta) = fs::metadata(&fe.path) { Some(meta.ino()) } else { None }
 }
 
 pub(crate) fn take_1_per_inode((k, mut v): (Option<u64>, Vec<FileEntry>)) -> Vec<FileEntry> {
@@ -781,13 +723,10 @@ pub(crate) fn take_1_per_inode((k, mut v): (Option<u64>, Vec<FileEntry>)) -> Vec
 
 #[cfg(test)]
 mod tests {
-    use std::{
-        fs,
-        fs::File,
-        io,
-        io::prelude::*,
-        time::{Duration, SystemTime},
-    };
+    use std::fs::File;
+    use std::io::prelude::*;
+    use std::time::{Duration, SystemTime};
+    use std::{fs, io};
 
     use indexmap::IndexSet;
 
@@ -810,8 +749,7 @@ mod tests {
         }
     }
 
-    static NOW: std::sync::LazyLock<SystemTime> =
-        std::sync::LazyLock::new(|| SystemTime::UNIX_EPOCH + Duration::new(100, 0));
+    static NOW: std::sync::LazyLock<SystemTime> = std::sync::LazyLock::new(|| SystemTime::UNIX_EPOCH + Duration::new(100, 0));
     const CONTENT: &[u8; 1] = b"a";
 
     fn normalize_path(item: &Path) -> PathBuf {
@@ -827,11 +765,7 @@ mod tests {
                 item.to_path_buf()
             }
         } else {
-            if let Ok(dir) = item.canonicalize() {
-                dir
-            } else {
-                item.to_path_buf()
-            }
+            if let Ok(dir) = item.canonicalize() { dir } else { item.to_path_buf() }
         };
 
         #[cfg(target_family = "windows")]
@@ -860,15 +794,10 @@ mod tests {
         let dir = tempfile::Builder::new().tempdir()?;
         let dir_path = normalize_path(dir.path());
         let (src, hard, other_file) = create_files(&dir_path)?;
-        let secs = NOW
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .expect("Cannot fail calculating duration since epoch")
-            .as_secs();
+        let secs = NOW.duration_since(SystemTime::UNIX_EPOCH).expect("Cannot fail calculating duration since epoch").as_secs();
 
         let mut common_data = CommonToolData::new(ToolType::SimilarImages);
-        common_data
-            .directories
-            .set_included_paths([dir.path().to_owned()].to_vec());
+        common_data.directories.set_included_paths([dir.path().to_owned()].to_vec());
         common_data.set_minimal_file_size(0);
 
         match DirTraversalBuilder::new()
@@ -911,6 +840,46 @@ mod tests {
         Ok(())
     }
 
+    #[test]
+    fn a_nested_non_recursive_root_is_not_traversed_by_its_ancestor() -> io::Result<()> {
+        let dir = tempfile::Builder::new().tempdir()?;
+        let parent = normalize_path(dir.path());
+        let nested = parent.join("nested");
+        let deeper = nested.join("deeper");
+        fs::create_dir_all(&deeper)?;
+        let parent_file = parent.join("parent.txt");
+        fs::write(&parent_file, b"parent")?;
+        let nested_file = nested.join("nested.txt");
+        fs::write(&nested_file, b"nested")?;
+        let deeper_file = deeper.join("deeper.txt");
+        fs::write(&deeper_file, b"deeper")?;
+
+        let mut recursion = HashMap::new();
+        recursion.insert(parent.clone(), true);
+        recursion.insert(nested.clone(), false);
+
+        let mut common_data = CommonToolData::new(ToolType::SimilarImages);
+        common_data.directories.set_included_paths(vec![parent, nested]);
+        common_data.set_minimal_file_size(0);
+
+        let actual: Vec<PathBuf> = match DirTraversalBuilder::new()
+            .group_by(|_fe| ())
+            .stop_flag(&Arc::default())
+            .common_data(&common_data)
+            .root_recursion(recursion)
+            .build()
+            .run()
+        {
+            DirTraversalResult::SuccessFiles { grouped_file_entries, .. } => grouped_file_entries.into_values().flatten().map(|entry| normalize_path(&entry.path)).collect(),
+            DirTraversalResult::Stopped => panic!("Expect SuccessFiles."),
+        };
+
+        assert!(actual.contains(&normalize_path(&parent_file)));
+        assert!(actual.contains(&normalize_path(&nested_file)));
+        assert!(!actual.contains(&normalize_path(&deeper_file)));
+        Ok(())
+    }
+
     fn create_temp_structure(dir: &Path) -> io::Result<(PathBuf, PathBuf, PathBuf)> {
         let global_file = dir.join("global_file.txt");
         let other_dir = dir.join("other_file");
@@ -940,9 +909,7 @@ mod tests {
             .build()
             .run()
         {
-            DirTraversalResult::SuccessFiles {
-                grouped_file_entries, ..
-            } => grouped_file_entries.into_values().flatten().collect(),
+            DirTraversalResult::SuccessFiles { grouped_file_entries, .. } => grouped_file_entries.into_values().flatten().collect(),
             DirTraversalResult::Stopped => panic!("Expect SuccessFiles."),
         }
     }
@@ -954,15 +921,10 @@ mod tests {
         let dir_path = dir.path().to_path_buf();
         let dir_path = normalize_path(&dir_path);
         let (global_file, other_file, other_dir) = create_temp_structure(&dir_path)?;
-        let secs = NOW
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .expect("Cannot fail calculating duration since epoch")
-            .as_secs();
+        let secs = NOW.duration_since(SystemTime::UNIX_EPOCH).expect("Cannot fail calculating duration since epoch").as_secs();
 
         let mut common_data = CommonToolData::new(ToolType::SimilarImages);
-        common_data
-            .directories
-            .set_included_paths([dir.path().to_owned()].to_vec());
+        common_data.directories.set_included_paths([dir.path().to_owned()].to_vec());
         common_data.set_minimal_file_size(0);
 
         let mut actual: Vec<_> = run_traversal(&common_data);
@@ -980,9 +942,7 @@ mod tests {
         }));
 
         let mut common_data2 = CommonToolData::new(ToolType::SimilarImages);
-        common_data2
-            .directories
-            .set_included_paths([dir.path().to_owned()].to_vec());
+        common_data2.directories.set_included_paths([dir.path().to_owned()].to_vec());
         common_data2.directories.set_excluded_paths([other_dir].to_vec());
         common_data2.set_minimal_file_size(0);
 
@@ -996,12 +956,8 @@ mod tests {
         }));
 
         let mut common_data3 = CommonToolData::new(ToolType::SimilarImages);
-        common_data3
-            .directories
-            .set_included_paths([dir.path().to_owned()].to_vec());
-        common_data3
-            .directories
-            .set_excluded_paths([other_file.clone()].to_vec());
+        common_data3.directories.set_included_paths([dir.path().to_owned()].to_vec());
+        common_data3.directories.set_excluded_paths([other_file.clone()].to_vec());
         common_data3.set_minimal_file_size(0);
 
         let mut actual: Vec<_> = run_traversal(&common_data3);
@@ -1014,9 +970,7 @@ mod tests {
         }));
 
         let mut common_data4 = CommonToolData::new(ToolType::SimilarImages);
-        common_data4
-            .directories
-            .set_included_paths([global_file.clone()].to_vec());
+        common_data4.directories.set_included_paths([global_file.clone()].to_vec());
         common_data4.set_minimal_file_size(0);
 
         let mut actual: Vec<_> = run_traversal(&common_data4);
@@ -1029,9 +983,7 @@ mod tests {
         }));
 
         let mut common_data5 = CommonToolData::new(ToolType::SimilarImages);
-        common_data5
-            .directories
-            .set_included_paths([global_file.clone(), other_file.clone()].to_vec());
+        common_data5.directories.set_included_paths([global_file.clone(), other_file.clone()].to_vec());
         common_data5.set_minimal_file_size(0);
 
         let mut actual: Vec<_> = run_traversal(&common_data5);
@@ -1050,9 +1002,7 @@ mod tests {
 
         // Other file should be excluded by optimizer, but it works even without it, so we can keep this test, but can be removed if it will start to fail
         let mut common_data6 = CommonToolData::new(ToolType::SimilarImages);
-        common_data6
-            .directories
-            .set_included_paths([global_file.clone(), other_file.clone()].to_vec());
+        common_data6.directories.set_included_paths([global_file.clone(), other_file.clone()].to_vec());
         common_data6.directories.set_excluded_paths([other_file].to_vec());
         common_data6.set_minimal_file_size(0);
 
@@ -1083,15 +1033,10 @@ mod tests {
         let dir = tempfile::Builder::new().tempdir()?;
         let dir_path = normalize_path(dir.path());
         let (src, _, other) = create_files(&dir_path)?;
-        let secs = NOW
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .expect("Cannot fail calculating duration since epoch")
-            .as_secs();
+        let secs = NOW.duration_since(SystemTime::UNIX_EPOCH).expect("Cannot fail calculating duration since epoch").as_secs();
 
         let mut common_data = CommonToolData::new(ToolType::SimilarImages);
-        common_data
-            .directories
-            .set_included_paths([dir.path().to_owned()].to_vec());
+        common_data.directories.set_included_paths([dir.path().to_owned()].to_vec());
         common_data.set_minimal_file_size(0);
 
         match DirTraversalBuilder::new()
@@ -1135,10 +1080,7 @@ mod tests {
         let dir = tempfile::Builder::new().tempdir()?;
         let dir_path = normalize_path(dir.path());
         let (src, hard, other) = create_files(&dir_path)?;
-        let secs = NOW
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .expect("Cannot fail duration from epoch")
-            .as_secs();
+        let secs = NOW.duration_since(SystemTime::UNIX_EPOCH).expect("Cannot fail duration from epoch").as_secs();
 
         let mut common_data = CommonToolData::new(ToolType::SimilarImages);
         common_data.directories.set_included_paths(vec![dir_path]);
@@ -1187,7 +1129,8 @@ mod tests {
     #[cfg(target_family = "unix")]
     #[test]
     fn test_traversal_skips_non_utf8_path() -> io::Result<()> {
-        use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
+        use std::ffi::OsStr;
+        use std::os::unix::ffi::OsStrExt;
 
         let dir = tempfile::Builder::new().tempdir()?;
         let dir_path = normalize_path(dir.path());
@@ -1200,9 +1143,7 @@ mod tests {
         fs::write(&invalid_file, CONTENT)?;
 
         let mut common_data = CommonToolData::new(ToolType::SimilarImages);
-        common_data
-            .directories
-            .set_included_paths([dir.path().to_owned()].to_vec());
+        common_data.directories.set_included_paths([dir.path().to_owned()].to_vec());
         common_data.set_minimal_file_size(0);
 
         let actual = run_traversal(&common_data);

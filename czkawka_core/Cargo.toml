@@ -1,6 +1,6 @@
 [package]
 name = "czkawka_core"
-version = "12.0.2"
+version = "12.1.0"
 authors = ["Rafał Mikrut <mikrutrafal@protonmail.com>"]
 edition = "2024"
 rust-version = "1.99.0"
@@ -24,6 +24,11 @@ directories-next = "2.0"
 image_hasher = { version = "4.0.0", default-features = false, features = ["imagia"] }
 hamming-bitwise-fast = "1.1"
 
+# fork: pixel types still used by images_with_qr and similar_images_antidupl
+image = { version = "0.25", default-features = false, features = ["bmp", "dds", "exr", "ff", "gif", "hdr", "ico", "jpeg", "png", "pnm", "qoi", "tga", "tiff", "webp", "rayon"] }
+# Needed by images with QR codes
+rqrr = "0.11"
+
 # Needed by same music
 bitflags = "2.13"
 lofty = "0.26"
@@ -32,6 +37,7 @@ lofty = "0.26"
 zip = { version = "9.4", features = ["aes-crypto", "bzip2", "deflate", "time"], default-features = false }
 lopdf = "0.48.0"
 sevenz-rust2 = "0.28.0"
+rars = "0.13"
 flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
 tar = { version = "0.4", default-features = false }
 ruzstd = "0.9"
@@ -98,13 +104,16 @@ rand = "0.10.3"
 
 ashpd = { version = "0.14.0", optional = true, default-features = false, features = ["async-io", "trash"] }
 async-io = { version = "2.6.0", optional = true }
-regex = "1.13.2"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 trash = "5.3"
 
 [target.'cfg(windows)'.dependencies]
 file-id = "0.2.3"
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [build-dependencies]
 rustc_version = "0.4"
@@ -112,6 +121,7 @@ glibc_musl_version = "0.1.0"
 
 [dev-dependencies]
 criterion =  { version = "0.8", default-features = false, features = [] }
+qrcode = { version = "0.15", default-features = false, features = ["image"] }
 rand = "0.10.3"
 
 [[bench]]
@@ -120,10 +130,6 @@ harness = false
 
 [[bench]]
 name = "disk_usage_benchmark"
-harness = false
-
-[[bench]]
-name = "file_search_benchmark"
 harness = false
 
 [[bench]]

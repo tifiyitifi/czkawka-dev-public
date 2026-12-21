@@ -1,0 +1,29 @@
+import { AntiDuplCompareHelp } from "compare_help.slint";
+import { AntiDuplDetails } from "compare_details.slint";
+import { AntiDuplHotkeys } from "compare_hotkeys.slint";
+import { AntiDuplState } from "actions.slint";
+
+export component AntiDuplCompareOverlays inherits Rectangle {
+    background: transparent;
+
+    if AntiDuplState.help_visible: AntiDuplCompareHelp {
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: 100%;
+    }
+
+    if AntiDuplState.hotkey_visible: AntiDuplHotkeys {
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: 100%;
+    }
+
+    if AntiDuplState.details_visible: AntiDuplDetails {
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: 100%;
+    }
+}

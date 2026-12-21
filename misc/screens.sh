@@ -79,13 +79,13 @@ start_app() {
 # The first start creates the default configuration, which is then given the theme and the fixture directory
 prepare_home() {
     local theme=$1 home=$WORK/home_$theme
-    if [ ! -d "$home/.config/krokiet" ]; then
+    if [ ! -d "$home/.config/czkawkaimgplus" ]; then
         mkdir -p "$home"
         start_app "$home"
         stop_all
         start_display
     fi
-    python3 - "$home/.config/krokiet" "$theme" "$FIXTURE" <<'PY'
+    python3 - "$home/.config/czkawkaimgplus" "$theme" "$FIXTURE" <<'PY'
 import json, sys
 config, theme, fixture = sys.argv[1:]
 with open(f"{config}/config_general.json") as file:

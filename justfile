@@ -1,5 +1,3 @@
-
-BIN_NAME := "czkawka_cli"
 set windows-shell := ["powershell.exe", "-NoLogo", "-Command"]
 set export := true
 
@@ -8,11 +6,14 @@ set export := true
 # export ANDROID_NDK_HOME=~/android-sdk/ndk/26.x.x
 
 adb := "adb"
-apk_package := "io.github.qarmin.cedinia"
+apk_package := "io.github.czkawka.imgplus"
 apk_activity := "android.app.NativeActivity"
 
-default:
-    @just --list
+# Expire stale build artefacts, then build the default desktop crates
+[group('build')]
+build *args:
+    pwsh -NoProfile -File script/clean-build.ps1 -Quiet
+    cargo build {{args}}
 
 [group('test')]
 build_all: && fix
@@ -26,16 +27,6 @@ build_all: && fix
 e2e *args:
     cargo build --profile fast_release --bin krokiet --no-default-features --features "winit_femtovg,winit_software,femtovg_wgpu,vello"
     cd e2e && cargo run --release -- ../target/fast_release/krokiet {{args}}
-
-# Headless Krokiet UI tests (Slint testing backend, elements found by id, no display needed); debug info is required to find elements
-[group('test')]
-test-ui *args:
-    SLINT_EMIT_DEBUG_INFO=1 cargo test -p krokiet ui_tests {{args}}
-
-# UI mockups (tmp/mockup, Slint only, no Rust), variants are browsed through tabs (needs slint-viewer)
-[group('test')]
-mockup:
-    slint-viewer tmp/mockup/mockup.slint
 
 # Screenshots of every screen of Krokiet in the dark and the light theme, saved to tmp/screens (needs xvfb, xdotool, imagemagick)
 [group('test')]
@@ -315,14 +306,18 @@ clip:
     cargo clippy --fix --allow-dirty --allow-staged --all-features --all-targets
     cargo clippy --fix --allow-dirty --allow-staged --no-default-features --features winit_software --all-targets
 
+# fork: fork-local-gate
+# Unix keeps the upstream recipe; Windows has no POSIX grep/xargs/perl/bash and runs the
+# desktop-only gate below instead.
 [group('fix')]
+[unix]
 fix:
-    grep -rl --null -F --include='*.rs' --include='*.slint' --include='*.md' --include='*.ftl' --exclude='AGENTS.md' --exclude='justfile' --exclude='ARCHITECTURE.md' --exclude-dir='.git' --exclude-dir='target' -e '-' -e '-' -e '…' . | xargs -0 -r perl -CSD -i -pe 's/[\x{2013}\x{2014}]/-/g; s/\x{2026}\.?/.../g' || true
+    grep -rl --null -F --include='*.rs' --include='*.slint' --include='*.md' --include='*.ftl' --exclude='AGENTS.md' --exclude='justfile' --exclude-dir='.git' --exclude-dir='target' -e '─' -e '–' -e '—' -e '…' . | xargs -0 -r perl -CSD -i -pe 's/[\x{2500}\x{2013}\x{2014}]/-/g; s/\x{2026}\.?/.../g' || true
     cp misc/pyproject.toml .
     uv sync
 
     uv run ruff format --line-length 120 --no-cache
-    uv run pyrefly check misc
+    uv run mypy misc --strict
 
     bash misc/run_checks.sh
 
@@ -333,11 +328,42 @@ fix:
     # available on this channel - harmless noise on every run, so it's silenced here.
     cargo fmt 2>/dev/null
 
+# fork: fork-local-gate
+# Windows equivalent of the upstream gate without the POSIX tool chain and the GTK frontend.
+# `just fix_fork` is the same gate plus the czkawka_core and krokiet tests.
+[group('fix')]
+[windows]
+fix:
+    powershell -NoProfile -ExecutionPolicy Bypass -File script/fix-fork.ps1 -SkipTests
+
 [group('fix')]
 fixn:
     cargo +nightly fmt
     cargo +nightly clippy --fix --allow-dirty --allow-staged --all-features --all-targets
     cargo +nightly fmt
+
+# fork: fork-local-gate
+# Windows gate for czkawka_core and krokiet without the GTK-only all-features build
+[group('fix')]
+fix_fork:
+    pwsh -NoProfile -ExecutionPolicy Bypass -File script/fix-fork.ps1
+
+# fork: fork-local-gate
+# Privacy gate against a throwaway repository; the real hooks and deny list are untouched
+[group('test')]
+verify_local_gate:
+    pwsh -NoProfile -ExecutionPolicy Bypass -File script/test-local-gate.ps1
+
+# Feature registers, coverage links and the checker self-test
+[group('fix')]
+docs_check:
+    python3 misc/check_feature_docs.py --self-test
+    python3 misc/check_feature_docs.py
+
+# Portable packaging and shortcut helper self-checks
+[group('test')]
+verify_fork:
+    pwsh -NoProfile -File script/test-fork-release.ps1 -SelfTest -ShortcutSelfTest
 
 [group('benchmark')]
 test_resize arg:
@@ -370,6 +396,21 @@ unused_features:
 [group('release')]
 change-version version:
     uv run misc/change_version.py {{version}}
+
+# Build the fork's portable Windows zip/7z release; see docs/release.md
+[group('release')]
+release_fork platform="Windows":
+    pwsh -NoProfile -File script/build-fork-release.ps1 -Platform {{platform}}
+
+# Remove stale build caches, unused profiles and old release archives; see docs/build.md
+[group('release')]
+clean_build *args:
+    pwsh -NoProfile -File script/clean-build.ps1 {{args}}
+
+# Optional developer helper: stable current copy plus shortcuts; not the release target
+[group('test')]
+install_fork_windows:
+    pwsh -NoProfile -File script/install-fork-windows.ps1
 
 ##################### LICENSES #####################
 
@@ -558,7 +599,7 @@ android_symbolize dump:
 # Build a signed release AAB suitable for Google Play Store upload.
 # Requires gradle 8.9+ in PATH (e.g. sdk install gradle 8.9 via sdkman).
 # The libcedinia.so is compiled by cargo-apk and the DEX is already embedded
-# in the .so via include_bytes! - no separate Java compilation is needed.
+# in the .so via include_bytes! – no separate Java compilation is needed.
 [group('android')]
 android_build_aab:
     #!/usr/bin/env bash
@@ -687,7 +728,7 @@ configc:
 
 [group('misc')]
 configk:
-    xdg-open ~/.config/krokiet
+    xdg-open ~/.config/czkawkaimgplus
 
 
 ##################### DEBUG SIZE, PERFORMANCE AND OTHERS #####################
@@ -786,20 +827,3 @@ diffs VERSION:
 		mkdir -p "DIFFS/$(dirname "$file")"; \
 		git diff {{VERSION}} HEAD -- "$file" > "DIFFS/$file"; \
 	done
-
-
-# clippy autofix without formatting, for the edit loop
-[group('fix')]
-fix-noformat:
-    cargo clippy --fix --allow-dirty --allow-staged --all-features --all-targets
-
-# checks only: formatting and clippy as errors
-[group('fix')]
-lint:
-    cargo fmt --all --check
-    cargo clippy --workspace --all-features --all-targets -- -D warnings
-
-# non-Rust dependency sync (npm/python/...), mostly empty for a pure-Rust project
-[group('setup')]
-sync:
-    # cd frontend && npm ci && npm run build

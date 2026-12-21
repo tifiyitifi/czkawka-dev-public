@@ -5,9 +5,9 @@ It is derived from hundreds of real user reports and is updated alongside the pr
 
 ## Related Documentation
 
-- [INSTRUCTION_KROKIET.md](INSTRUCTION_KROKIET.md) - full guide for the Krokiet GUI (recommended frontend)
-- [INSTRUCTION_CLI.md](INSTRUCTION_CLI.md) - full guide for the command-line interface
-- [INSTRUCTION_CORE.md](INSTRUCTION_CORE.md) - internals: algorithms, cache, configuration format
+- [Instruction_Krokiet.md](Instruction_Krokiet.md) - full guide for the Krokiet GUI (recommended frontend)
+- [Instruction_CLI.md](Instruction_CLI.md) - full guide for the command-line interface
+- [Instruction_Core.md](Instruction_Core.md) - internals: algorithms, cache, configuration format
 
 ---
 
@@ -53,9 +53,9 @@ Just use Krokiet - it is the recommended frontend for all platforms.
 
 ### Q: Is Czkawka safe? Does it access the Internet?
 
-Czkawka and Krokiet do not make any network connections. The application has no telemetry, no update checks, and no analytics. If you observe network traffic in a sandboxed analysis, it is typically caused by the analysis environment itself.
+Czkawka and Krokiet do not make any background network connections. The application has no telemetry and no analytics. The only optional network access is the manual `Check for updates` action in Czkawka ImgPlus, which queries the configured public GitHub repository for its latest release when the user presses the button. If you observe other network traffic in a sandboxed analysis, it is typically caused by the analysis environment itself.
 
-If you want to confirm this yourself, look through `Cargo.lock` in the repository - there are no networking/HTTP/telemetry crates among the dependencies (no `reqwest`, `hyper`, `curl`, etc.), so the app has no code path that could reach the Internet.
+If you want to confirm the manual check yourself, look through `krokiet/src/features/app_update/` - it is the only networking code path, it is triggered only by the `Check for updates` button and it reads the compiled-in public release repository. No other module makes HTTP requests.
 
 The actively maintained download sources are:
 - [GitHub releases page](https://github.com/qarmin/czkawka/releases) - the primary, always-current source

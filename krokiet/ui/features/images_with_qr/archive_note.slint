@@ -1,0 +1,33 @@
+import { HintText } from "../../components/hint_text.slint";
+import { FontSizes } from "../../globals/fonts.slint";
+import { Translations } from "../../globals/translations.slint";
+
+export component ArchiveScanNote inherits VerticalLayout {
+    in-out property <bool> expanded: false;
+    spacing: 2px;
+    vertical-stretch: 0;
+
+    HorizontalLayout {
+        height: 20px;
+        spacing: 4px;
+        Text {
+            text: root.expanded ? "v" : ">";
+            font-size: FontSizes.small;
+            vertical-alignment: TextVerticalAlignment.center;
+        }
+        Text {
+            text: Translations.images_with_qr_archive_note_title;
+            font-size: FontSizes.small;
+            vertical-alignment: TextVerticalAlignment.center;
+        }
+        TouchArea {
+            clicked => {
+                root.expanded = !root.expanded;
+            }
+        }
+    }
+
+    if root.expanded: HintText {
+        hint_text: Translations.images_with_qr_archive_note_body;
+    }
+}

@@ -1,7 +1,5 @@
-use i18n_embed::{
-    DefaultLocalizer, LanguageLoader, Localizer,
-    fluent::{FluentLanguageLoader, fluent_language_loader},
-};
+use i18n_embed::fluent::{FluentLanguageLoader, fluent_language_loader};
+use i18n_embed::{DefaultLocalizer, LanguageLoader, Localizer};
 use rust_embed::RustEmbed;
 
 #[derive(RustEmbed)]
@@ -11,9 +9,7 @@ struct Localizations;
 pub static LANGUAGE_LOADER_KROKIET: std::sync::LazyLock<FluentLanguageLoader> = std::sync::LazyLock::new(|| {
     let loader: FluentLanguageLoader = fluent_language_loader!();
 
-    loader
-        .load_fallback_language(&Localizations)
-        .expect("Error while loading fallback language");
+    loader.load_fallback_language(&Localizations).expect("Error while loading fallback language");
 
     loader
 });

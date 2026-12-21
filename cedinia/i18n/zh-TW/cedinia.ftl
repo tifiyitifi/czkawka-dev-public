@@ -13,8 +13,19 @@ tool_same_music = 音樂重複
 tool_bad_names = 不良名稱
 tool_exif_remover = EXIF 資料
 tool_similar_videos = 相似影片（音訊）
+tool_disk_usage = 磁碟佔用
+home_disk_usage_description = 檢視哪些資料夾和檔案佔用空間最多
+disk_usage_all = 全部
+disk_usage_others = 其他條目（{ $count }）
+disk_usage_summary = { $files } 個檔案，共 { $size }
+disk_usage_confirm_delete = 要刪除“{ $name }”嗎？資料夾會連同其中的所有內容一起刪除。
+disk_usage_deleted = 已刪除“{ $name }”
+disk_usage_delete_failed = 無法刪除“{ $name }”：{ $error }
+settings_disk_usage_header = 磁碟佔用
+settings_disk_usage_accurate_categories = 按內容檢測檔案型別
 tool_directories = 目錄
 tool_settings = 設定
+
 # Home screen tool card descriptions
 home_dup_description = 尋找內容相同的檔案
 home_empty_folders_description = 沒有內容的目錄
@@ -28,6 +39,7 @@ home_same_music_description = 依標籤搜尋的相似音訊檔案
 home_bad_names_description = 檔案名稱含有問題字元
 home_exif_description = 帶有 EXIF 中繼資料的圖片
 home_similar_videos_description = 尋找音訊相似的影片
+
 # Results list
 scanning = 掃描中...
 stopping = 暫停...
@@ -37,6 +49,7 @@ select_label = 選取.
 deselect_label = 取消選取.
 list_label = 清單
 gallery_label = 圖庫
+
 # Selection popup
 selection_popup_title = 選擇
 select_all = 選擇全部
@@ -51,31 +64,38 @@ select_highest_res = 選擇最高解析度
 select_lowest_res = 選擇最低解析度
 invert_selection = 反向選擇
 close = 關閉
+
 # Deselection popup
 deselection_popup_title = 取消選擇
 deselect_all = 取消全部
 deselect_except_one = 取消選取除其中一項以外的全部
+
 # Confirm popup
 cancel = 取消
 delete = 刪除
 rename = 重新命名
+
 # Delete errors popup
 delete_errors_title = 刪除部分檔案失敗：
 ok = 好的
+
 # Stopping overlay
 stopping_overlay_title = 暫停
 stopping_overlay_body =
     正在完成目前的掃描...
     請稍候。
+
 # Permission popup
 permission_title = 檔案存取權限
 permission_body = 為了掃描檔案，應用程式需要存取裝置儲存空間。若沒有此授權，將無法進行掃描。
 grant = 授予
 no_permission_scan_warning = 無法存取檔案 - 授權進行掃描
+
 # Settings screen tabs
 settings_tab_general = 一般
 settings_tab_tools = 工具
 settings_tab_diagnostics = 資訊
+
 # Settings - General tab
 settings_use_cache = 使用快取
 settings_use_cache_desc = 加快後續掃描速度（例如：雜湊碼/圖片）
@@ -100,6 +120,7 @@ settings_allowed_extensions = 允許的副檔名 (留空 = 全部)
 settings_allowed_extensions_placeholder = 例如：jpg、png、mp4
 settings_excluded_extensions = 排除的副檔名
 settings_excluded_extensions_placeholder = 例如：bak、tmp、log
+
 # Settings - Tools section labels
 settings_duplicates_header = 重複項目
 settings_check_method_label = 比較方法
@@ -155,10 +176,12 @@ settings_bad_names_space = 開頭/結尾的空格
 settings_bad_names_non_ascii = 非 ASCII 字元
 settings_bad_names_duplicated = 重複字元
 settings_ignore_same_resolution = 忽略解析度相同的圖片
+
 # Settings - Appearance section
 settings_appearance_label = 外觀
 settings_dark_theme = 深色主題
 settings_dark_theme_desc = 使用深色配色方案
+
 # Settings - Diagnostics tab
 diagnostics_header = 診斷
 diagnostics_thumbnails = 縮圖快取
@@ -183,16 +206,19 @@ diag_confirm_clear_cache = 是否清除所有應用程式快取？
 about_repo = 存放庫
 about_translate = 翻譯
 about_donate = 贊助
+
 # Collect-test result popup
 collect_test_title = 測試結果
 collect_test_volumes = 磁碟區：
 collect_test_folders = 資料夾：
 collect_test_files = 檔案：
 collect_test_time = 時間：
+
 # Licenses
 licenses_label = 許可證
 third_party_licenses = 第三方授權條款
 licenses_popup_title = 第三方授權條款
+
 # Directories screen
 directories_include_header = 包含
 directories_included = 包含於內
@@ -203,10 +229,12 @@ no_paths = 沒有任何路徑 - 請在下方新增
 directories_volume_header = 磁碟區
 directories_volume_refresh = 重新整理
 directories_volume_add = 新增
+
 # Bottom navigation
 nav_home = 開始
 nav_dirs = 目錄
 nav_settings = 設定
+
 # Status messages set from Rust
 status_ready = 準備好了
 status_stopped = 已停止
@@ -229,6 +257,7 @@ rename_error_read_file_name = 無法讀取檔案名稱
 rename_error_read_directory = 無法讀取目錄
 and_more_prefix = ...以及
 and_more_suffix = 更多
+
 # Gallery / delete popups
 gallery_delete_button = 刪除
 gallery_back = 返回
@@ -240,23 +269,29 @@ app_subtitle = 為紀念塞迪尼亞戰役 (西元 972 年) 而作
 app_license = Czkawka Core 的前端 - GPL-3.0 授權
 about_app_label = 關於
 cache_label = 快取
+
 # Notification
 scan_completed_notification = 掃描完成 - 發現 { $file_count } 個項目
+
 # Confirm popups (set from Rust)
 confirm_clean_exif = 您確定要清除所選 { $n } 個檔案中的 EXIF 標籤嗎？
 confirm_delete_items = 您確定要刪除 { $n } 個已選取的項目嗎？
 gallery_confirm_delete_msg = 您即將刪除 { $total_images } 張圖片，這些圖片位於 { $total_groups } 個群組中。
 gallery_confirm_delete_warning = 所有項目都已從 { $unsafe_groups } 個群組中選取！
+
 # Settings - SameMusic fingerprint warning
 same_music_fingerprint_warning = 計算與比對音訊指紋非常消耗資源，且可能需要很長時間，建議在桌面系統上使用 Krokiet 執行此工作。
+
 # Scan stage labels (shown during scan progress)
 # Group headers in scan results
 duplicates_group_header = { $count } 個檔案  x  { $per_file } / 個檔案  =  總計 { $total }
 similar_images_group_header = { $count } 張相似圖片
 same_music_group_header = { $count } 首相似曲目
 similar_videos_group_header = { $count } 部相似影片
+
 # Rename confirmation
 confirm_rename_items = 您確定要將選取的 { $n } 個檔案重新命名嗎？
+
 # Combo-box option labels (translatable display names)
 option_search_mode_biggest = 最大
 option_search_mode_smallest = 最小
@@ -277,10 +312,12 @@ option_max_size_unlimited = 無限大
 option_audio_preset_identical = 完全相同
 option_audio_preset_clip = 請將影片剪輯至更長的時間
 option_audio_preset_similar = 類似
+
 # Volume labels (shown in the directories screen)
 volume_internal_storage = 內部儲存空間
 volume_sd_card = 記憶卡 (SD 卡)
 volume_storage = 儲存空間容量
+
 # Directories screen
 directories_referenced_tooltip = 作為參考路徑（不會刪除）
 directories_include_section_header = 內含項目
@@ -302,10 +339,12 @@ path_edit_not_exists = 路徑不存在
 path_edit_is_dir = 目錄
 path_edit_is_file = 檔案
 path_edit_no_newlines = 路徑名稱中不能包含換行符號 - 不允許使用 Enter 鍵
+
 ctx_menu_title = 開啟
 ctx_open_file = 開啟項目
 ctx_open_folder = 開啟父目錄
 dir_open_folder = 開啟資料夾
+
 # Compare view
 compare_label = 比較
 compare_loading = 正在載入圖片...

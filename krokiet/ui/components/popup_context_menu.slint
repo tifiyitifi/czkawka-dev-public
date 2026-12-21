@@ -1,10 +1,13 @@
 import { Button } from "std-widgets.slint";
+import { Callabler } from "../globals/callabler.slint";
 import { Translations } from "../globals/translations.slint";
 import { ContextMenuDivider, ContextMenuFrame, ContextMenuMetrics } from "context_menu_parts.slint";
 
 export component PopupContextMenu inherits Rectangle {
     callback open_item();
     callback open_parent();
+    // fork: result-reveal
+    callback reveal_item();
     callback remove_from_results();
     callback remove_all_from_folder();
     callback remove_all_from_folder_recursive();
@@ -16,16 +19,34 @@ export component PopupContextMenu inherits Rectangle {
     callback copy_parent_folder_path();
     callback copy_full_path();
     callback rename_item();
+    // fork: result-selection
+    callback select_whole_group();
+    callback unselect_whole_group();
+    callback mark_group_keep_one();
+    callback mark_group_all();
+    callback mark_group_confirmation();
+    callback mark_selection();
+
+    // fork: result-selection
+    in property <bool> row_is_header: false;
+    in property <bool> has_group: false;
+    in property <bool> group_is_reference: false;
+    // fork: images-with-qr
+    in property <bool> archive_member: false;
+    // fork: result-reveal
+    in property <bool> reveal_in_file_manager: false;
 
     private property <length> menu_item_height: ContextMenuMetrics.item_height;
     private property <length> divider_height: ContextMenuMetrics.divider_height;
+    private property <int> visible_items: (row_is_header ? 0 : (archive_member ? 10 : 13)) + 1 + (has_group ? 4 : 0) + 1;
+    private property <int> visible_dividers: (row_is_header ? 0 : ((archive_member ? 4 : 5) + 1)) + (has_group ? 1 : 0) + 1;
 
     m_labels := VerticalLayout {
         x: -10000px;
         y: -10000px;
         height: 0;
         Button { text: Translations.context_menu_open_item_text; }
-        Button { text: Translations.context_menu_open_parent_text; }
+        Button { text: root.reveal_in_file_manager ? Translations.context_menu_reveal_in_file_manager_text : Translations.context_menu_open_parent_text; }
         Button { text: Translations.context_menu_remove_from_results_text; }
         Button { text: Translations.context_menu_remove_all_from_folder_text; }
         Button { text: Translations.context_menu_remove_all_from_folder_recursive_text; }
@@ -37,9 +58,16 @@ export component PopupContextMenu inherits Rectangle {
         Button { text: Translations.context_menu_copy_file_name_text; }
         Button { text: Translations.context_menu_copy_parent_folder_path_text; }
         Button { text: Translations.context_menu_copy_full_path_text; }
+        Button { text: Translations.context_menu_select_group_text; }
+        Button { text: Translations.context_menu_unselect_group_text; }
+        Button { text: Translations.context_menu_mark_group_keep_one_text; }
+        Button { text: Translations.context_menu_mark_group_all_text; }
+        Button { text: Translations.context_menu_mark_selection_text; }
+        // fork: context-menu-help
+        Button { text: Translations.context_menu_help_text; }
     }
     out property <length> popup_menu_width: max(230px, m_labels.preferred-width);
-    out property <length> popup_menu_height: menu_item_height * 13 + divider_height * 5;
+    out property <length> popup_menu_height: menu_item_height * visible_items + divider_height * visible_dividers;
 
     callback show_popup();
 
@@ -53,89 +81,139 @@ export component PopupContextMenu inherits Rectangle {
             height: parent.height;
 
             VerticalLayout {
-                Button {
+                if (!root.row_is_header) : Button {
                     text: Translations.context_menu_open_item_text;
                     height: menu_item_height;
-                    clicked => { popup_window.close(); root.open_item(); }
+                    clicked => { root.open_item(); popup_window.close(); }
                 }
-                Button {
-                    text: Translations.context_menu_open_parent_text;
+                if (!root.row_is_header) : Button {
+                    text: root.reveal_in_file_manager ? Translations.context_menu_reveal_in_file_manager_text : Translations.context_menu_open_parent_text;
                     height: menu_item_height;
-                    clicked => { popup_window.close(); root.open_parent(); }
+                    clicked => {
+                        if (root.reveal_in_file_manager) {
+                            root.reveal_item();
+                        } else {
+                            root.open_parent();
+                        }
+                        popup_window.close();
+                    }
                 }
 
-                ContextMenuDivider { }
+                if (!root.row_is_header) : ContextMenuDivider { }
 
-                // Remove
+                if (root.has_group) : Button {
+                    text: Translations.context_menu_select_group_text;
+                    height: menu_item_height;
+                    clicked => { Callabler.context_menu_debug("select_whole_group"); root.select_whole_group(); popup_window.close(); }
+                }
+                if (root.has_group) : Button {
+                    text: Translations.context_menu_unselect_group_text;
+                    height: menu_item_height;
+                    clicked => { Callabler.context_menu_debug("unselect_whole_group"); root.unselect_whole_group(); popup_window.close(); }
+                }
+                if (root.has_group) : Button {
+                    text: Translations.context_menu_mark_group_keep_one_text;
+                    height: menu_item_height;
+                    clicked => { Callabler.context_menu_debug("mark_group_keep_one"); root.mark_group_keep_one(); popup_window.close(); }
+                }
+                if (root.has_group) : Button {
+                    text: Translations.context_menu_mark_group_all_text;
+                    height: menu_item_height;
+                    clicked => {
+                        Callabler.context_menu_debug("mark_group_all");
+                        if (root.group_is_reference) {
+                            root.mark_group_all();
+                        } else {
+                            root.mark_group_confirmation();
+                        }
+                        popup_window.close();
+                    }
+                }
+
+                if (root.has_group) : ContextMenuDivider { }
+
                 Button {
+                    text: Translations.context_menu_mark_selection_text;
+                    height: menu_item_height;
+                    clicked => { root.mark_selection(); popup_window.close(); }
+                }
+
+                if (!root.row_is_header) : ContextMenuDivider { }
+
+                if (!root.row_is_header) : Button {
                     text: Translations.context_menu_remove_from_results_text;
                     height: menu_item_height;
-                    clicked => { popup_window.close(); root.remove_from_results(); }
+                    clicked => { root.remove_from_results(); popup_window.close(); }
                 }
-                Button {
+                if (!root.row_is_header) : Button {
                     text: Translations.context_menu_remove_all_from_folder_text;
                     height: menu_item_height;
-                    clicked => { popup_window.close(); root.remove_all_from_folder(); }
+                    clicked => { root.remove_all_from_folder(); popup_window.close(); }
                 }
-                Button {
+                if (!root.row_is_header) : Button {
                     text: Translations.context_menu_remove_all_from_folder_recursive_text;
                     height: menu_item_height;
-                    clicked => { popup_window.close(); root.remove_all_from_folder_recursive(); }
+                    clicked => { root.remove_all_from_folder_recursive(); popup_window.close(); }
                 }
 
-                ContextMenuDivider { }
+                if (!root.row_is_header) : ContextMenuDivider { }
 
-                // Select
-                Button {
+                if (!root.row_is_header) : Button {
                     text: Translations.context_menu_select_all_from_folder_text;
                     height: menu_item_height;
-                    clicked => { popup_window.close(); root.select_all_from_folder(); }
+                    clicked => { root.select_all_from_folder(); popup_window.close(); }
                 }
-                Button {
+                if (!root.row_is_header) : Button {
                     text: Translations.context_menu_select_all_from_folder_recursive_text;
                     height: menu_item_height;
-                    clicked => { popup_window.close(); root.select_all_from_folder_recursive(); }
+                    clicked => { root.select_all_from_folder_recursive(); popup_window.close(); }
                 }
 
-                ContextMenuDivider { }
+                if (!root.row_is_header) : ContextMenuDivider { }
 
-                // Exclude
-                Button {
+                if (!root.row_is_header) : Button {
                     text: Translations.context_menu_exclude_parent_folder_text;
                     height: menu_item_height;
-                    clicked => { popup_window.close(); root.exclude_parent_folder(); }
+                    clicked => { root.exclude_parent_folder(); popup_window.close(); }
                 }
-                Button {
+                if (!root.row_is_header && !root.archive_member) : Button {
                     text: Translations.context_menu_exclude_item_text;
                     height: menu_item_height;
-                    clicked => { popup_window.close(); root.exclude_item(); }
+                    clicked => { root.exclude_item(); popup_window.close(); }
                 }
 
-                ContextMenuDivider { }
+                if (!root.row_is_header && !root.archive_member) : ContextMenuDivider { }
 
-                // Rename
-                Button {
+                if (!root.row_is_header && !root.archive_member) : Button {
                     text: Translations.context_menu_rename_text;
                     height: menu_item_height;
-                    clicked => { popup_window.close(); root.rename_item(); }
+                    clicked => { root.rename_item(); popup_window.close(); }
+                }
+
+                if (!root.row_is_header) : ContextMenuDivider { }
+
+                if (!root.row_is_header) : Button {
+                    text: Translations.context_menu_copy_file_name_text;
+                    height: menu_item_height;
+                    clicked => { Callabler.context_menu_debug("copy_file_name"); root.copy_file_name(); popup_window.close(); }
+                }
+                if (!root.row_is_header) : Button {
+                    text: Translations.context_menu_copy_parent_folder_path_text;
+                    height: menu_item_height;
+                    clicked => { root.copy_parent_folder_path(); popup_window.close(); }
+                }
+                if (!root.row_is_header && !root.archive_member) : Button {
+                    text: Translations.context_menu_copy_full_path_text;
+                    height: menu_item_height;
+                    clicked => { root.copy_full_path(); popup_window.close(); }
                 }
 
                 ContextMenuDivider { }
-
+                // fork: context-menu-help
                 Button {
-                    text: Translations.context_menu_copy_file_name_text;
+                    text: Translations.context_menu_help_text;
                     height: menu_item_height;
-                    clicked => { popup_window.close(); root.copy_file_name(); }
-                }
-                Button {
-                    text: Translations.context_menu_copy_parent_folder_path_text;
-                    height: menu_item_height;
-                    clicked => { popup_window.close(); root.copy_parent_folder_path(); }
-                }
-                Button {
-                    text: Translations.context_menu_copy_full_path_text;
-                    height: menu_item_height;
-                    clicked => { popup_window.close(); root.copy_full_path(); }
+                    clicked => { Callabler.show_context_menu_help(); popup_window.close(); }
                 }
             }
         }

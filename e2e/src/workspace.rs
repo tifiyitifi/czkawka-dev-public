@@ -23,7 +23,9 @@ impl Workspace {
     }
 
     pub fn config_file(&self) -> PathBuf {
-        self.home().join(".config/krokiet/config_general.json")
+        // fork: fork-branding
+        // The fork passes "Czkawka ImgPlus"; directories-next strips the space on Linux.
+        self.home().join(".config/czkawkaimgplus/config_general.json")
     }
 
     pub fn data_dir(&self) -> PathBuf {

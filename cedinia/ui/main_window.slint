@@ -1,4 +1,3 @@
-import { Icons } from "globals/icons.slint";
 import { Fonts } from "globals/fonts.slint";
 import { CediniaColors } from "globals/colors.slint";
 import { ActiveTool, DirectoryEntry, FileEntry, ScanState, SimilarGroupCard } from "globals/common.slint";
@@ -10,8 +9,6 @@ import { ResultsList } from "screens/results_list.slint";
 import { SimilarImagesGallery } from "screens/similar_images_gallery.slint";
 import { ImageCompareOverlay } from "screens/image_compare.slint";
 import { DiskUsageScreen } from "screens/disk_usage_screen.slint";
-import { FileSearchScreen } from "screens/file_search_screen.slint";
-import { FileSearchChip, FileSearchRow, FileSearchState } from "globals/file_search_state.slint";
 import { DiskUsageRow, DiskUsageState } from "globals/disk_usage_state.slint";
 import { SettingsScreen } from "screens/settings_screen.slint";
 import { HomeScreen } from "screens/home_screen.slint";
@@ -19,7 +16,7 @@ import { DirectoriesScreen } from "screens/directories_screen.slint";
 import { TouchButton } from "components/buttons/touch_button.slint";
 import { Translations } from "globals/translations.slint";
 
-export { AppState, FileSearchChip, FileSearchRow, FileSearchState, DiskUsageRow, DiskUsageSettings, DiskUsageState, GeneralSettings, DuplicateSettings, SimilarImagesSettings, BigFilesSettings, SameMusicSettings, BrokenFilesSettings, BadNamesSettings, TemporaryFilesSettings, SimilarVideosSettings, Translations }
+export { AppState, DiskUsageRow, DiskUsageSettings, DiskUsageState, GeneralSettings, DuplicateSettings, SimilarImagesSettings, BigFilesSettings, SameMusicSettings, BrokenFilesSettings, BadNamesSettings, TemporaryFilesSettings, SimilarVideosSettings, Translations }
 export component MainWindow inherits Window {
     title: "Cedinia";
     background: CediniaColors.bg_primary;
@@ -66,7 +63,6 @@ export component MainWindow inherits Window {
                  : AppState.active_tool == ActiveTool.ExifRemover      ? Translations.tool_exif_remover_text
                  : AppState.active_tool == ActiveTool.SimilarVideos    ? Translations.tool_similar_videos_text
                  : AppState.active_tool == ActiveTool.DiskUsage        ? Translations.tool_disk_usage_text
-                 : AppState.active_tool == ActiveTool.FileSearch       ? Translations.tool_file_search_text
                  : AppState.active_tool == ActiveTool.Directories      ? Translations.tool_directories_text
                  : AppState.active_tool == ActiveTool.Settings         ? Translations.tool_settings_text
                  : "Cedinia";
@@ -100,7 +96,7 @@ export component MainWindow inherits Window {
                 width: parent.width;
                 entries: duplicate_files_model;
                 tool_title: Translations.tool_duplicate_files_text;
-                tool_icon: Icons.folder_open;
+                tool_emoji: "📂";
                 is_grouped: true;
             }
 
@@ -109,7 +105,7 @@ export component MainWindow inherits Window {
                 width: parent.width;
                 entries: empty_folder_model;
                 tool_title: Translations.tool_empty_folders_text;
-                tool_icon: Icons.folder;
+                tool_emoji: "📁";
             }
 
             if AppState.active_tool == ActiveTool.SimilarImages && !AppState.similar_images_gallery_mode : ResultsList {
@@ -117,7 +113,7 @@ export component MainWindow inherits Window {
                 width: parent.width;
                 entries: similar_images_model;
                 tool_title: Translations.tool_similar_images_text;
-                tool_icon: Icons.picture;
+                tool_emoji: "🖼";
                 is_grouped: true;
                 has_gallery_mode: true;
                 has_size_select: true;
@@ -135,7 +131,7 @@ export component MainWindow inherits Window {
                 width: parent.width;
                 entries: empty_files_model;
                 tool_title: Translations.tool_empty_files_text;
-                tool_icon: Icons.file;
+                tool_emoji: "📄";
             }
 
             if AppState.active_tool == ActiveTool.TemporaryFiles : ResultsList {
@@ -143,7 +139,7 @@ export component MainWindow inherits Window {
                 width: parent.width;
                 entries: temporary_files_model;
                 tool_title: Translations.tool_temporary_files_text;
-                tool_icon: Icons.trash;
+                tool_emoji: "🗑";
             }
 
             if AppState.active_tool == ActiveTool.BigFiles : ResultsList {
@@ -151,7 +147,7 @@ export component MainWindow inherits Window {
                 width: parent.width;
                 entries: big_files_model;
                 tool_title: Translations.tool_big_files_text;
-                tool_icon: Icons.archive;
+                tool_emoji: "📦";
             }
 
             if AppState.active_tool == ActiveTool.BrokenFiles : ResultsList {
@@ -159,7 +155,7 @@ export component MainWindow inherits Window {
                 width: parent.width;
                 entries: broken_files_model;
                 tool_title: Translations.tool_broken_files_text;
-                tool_icon: Icons.warning;
+                tool_emoji: "⚠";
                 extra_as_line2: true;
             }
 
@@ -168,7 +164,7 @@ export component MainWindow inherits Window {
                 width: parent.width;
                 entries: bad_extensions_model;
                 tool_title: Translations.tool_bad_extensions_text;
-                tool_icon: Icons.tag;
+                tool_emoji: "🏷";
                 can_delete: false;
                 can_rename: true;
                 extra_as_line2: true;
@@ -179,7 +175,7 @@ export component MainWindow inherits Window {
                 width: parent.width;
                 entries: same_music_model;
                 tool_title: Translations.tool_same_music_text;
-                tool_icon: Icons.music;
+                tool_emoji: "🎵";
                 is_grouped: true;
                 has_size_select: true;
             }
@@ -189,7 +185,7 @@ export component MainWindow inherits Window {
                 width: parent.width;
                 entries: bad_names_model;
                 tool_title: Translations.tool_bad_names_text;
-                tool_icon: Icons.edit;
+                tool_emoji: "✏";
                 can_rename: true;
                 can_delete: false;
                 extra_as_line2: true;
@@ -200,7 +196,7 @@ export component MainWindow inherits Window {
                 width: parent.width;
                 entries: exif_remover_model;
                 tool_title: Translations.tool_exif_remover_text;
-                tool_icon: Icons.camera;
+                tool_emoji: "📷";
                 can_delete: false;
                 can_clean_exif: true;
             }
@@ -210,17 +206,12 @@ export component MainWindow inherits Window {
                 width: parent.width;
             }
 
-            if AppState.active_tool == ActiveTool.FileSearch : FileSearchScreen {
-                height: parent.height;
-                width: parent.width;
-            }
-
             if AppState.active_tool == ActiveTool.SimilarVideos : ResultsList {
                 height: parent.height;
                 width: parent.width;
                 entries: similar_videos_model;
                 tool_title: Translations.tool_similar_videos_text;
-                tool_icon: Icons.video;
+                tool_emoji: "🎬";
                 is_grouped: true;
                 has_size_select: true;
                 extra_as_line2: true;

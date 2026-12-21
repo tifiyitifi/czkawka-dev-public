@@ -2,83 +2,88 @@ use std::mem;
 
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
-use crate::{
-    ActiveTab, Callabler, GuiState, MainWindow, SingleMainListModel, SortColumnMode, SortMode, SortModel,
-    common::{SortIdx, connect_i32_into_u64},
-    connect_row_selection::recalculate_small_selection_if_needed,
-    connect_translation::translate_sort_mode,
-};
+use crate::common::{SortIdx, connect_i32_into_u64};
+use crate::connect_row_selection::recalculate_small_selection_if_needed;
+use crate::connect_translation::translate_sort_mode;
+use crate::{ActiveTab, Callabler, GuiState, MainWindow, SingleMainListModel, SortColumnMode, SortMode, SortModel};
 
 pub(crate) fn connect_sort_column(app: &MainWindow) {
     let a = app.as_weak();
-    app.global::<Callabler>()
-        .on_change_sort_column_mode(move |sort_column_mode, column_idx| {
-            let app = a.upgrade().expect("Failed to upgrade app :(");
-            let active_tab = app.global::<GuiState>().get_active_tab();
-            let model = active_tab.get_tool_model(&app);
+    app.global::<Callabler>().on_change_sort_column_mode(move |sort_column_mode, column_idx| {
+        let app = a.upgrade().expect("Failed to upgrade app :(");
+        let active_tab = app.global::<GuiState>().get_active_tab();
+        if active_tab == ActiveTab::ImagesWithQr {
+            app.global::<GuiState>().set_images_with_qr_sort_mode(sort_column_mode);
+            app.global::<GuiState>().set_images_with_qr_sort_column(column_idx);
+            // fork: images-with-qr
+            crate::features::images_with_qr::sort::on_column_sort_changed(&app, sort_column_mode, column_idx);
+        }
+        if active_tab == ActiveTab::SimilarImagesAntiDupl {
+            app.global::<GuiState>().set_similar_images_antidupl_sort_mode(sort_column_mode);
+            app.global::<GuiState>().set_similar_images_antidupl_sort_column(column_idx);
+        }
+        apply_column_sort(&app, sort_column_mode, column_idx);
+    });
+}
 
-            let idx = active_tab.get_str_int_sort_idx(column_idx);
-            let new_model = match idx {
-                SortIdx::StrIdx(str_idx) => {
-                    let sort_function = |e: &SingleMainListModel| {
-                        e.val_str.iter().nth(str_idx as usize).unwrap_or_else(|| {
-                            panic!(
-                                "Failed to get str index - {str_idx} on {} items",
-                                e.val_str.iter().count()
-                            )
-                        })
-                    };
+pub(crate) fn apply_column_sort(app: &MainWindow, sort_column_mode: SortColumnMode, column_idx: i32) {
+    let active_tab = app.global::<GuiState>().get_active_tab();
+    let model = active_tab.get_tool_model(app);
 
-                    common_sort_function(
-                        &model,
-                        active_tab,
-                        sort_function,
-                        sort_column_mode == SortColumnMode::Descending,
-                    )
-                }
-                SortIdx::IntIdx(int_idx) => {
-                    let sort_function = |e: &SingleMainListModel| {
-                        e.val_int.iter().nth(int_idx as usize).unwrap_or_else(|| {
-                            panic!(
-                                "Failed to get int index - {int_idx} on {} items",
-                                e.val_int.iter().count()
-                            )
-                        })
-                    };
+    let rows = sort_rows(model.iter().collect(), active_tab, sort_column_mode, column_idx);
+    let new_model = ModelRc::new(VecModel::from(rows));
 
-                    common_sort_function(
-                        &model,
-                        active_tab,
-                        sort_function,
-                        sort_column_mode == SortColumnMode::Descending,
-                    )
-                }
-                SortIdx::IntIdxPair(int_idx1, int_idx2) => {
-                    let sort_function = |e: &SingleMainListModel| {
-                        let items = e.val_int.iter().collect::<Vec<_>>();
-                        connect_i32_into_u64(items[int_idx1 as usize], items[int_idx2 as usize])
-                    };
+    recalculate_small_selection_if_needed(&new_model, active_tab);
+    active_tab.set_tool_model(app, new_model);
+    // fork: result-selection - the Slint shift cursor still holds the pre-sort index
+    app.invoke_reset_selection(active_tab);
+    // fork: thumbnail-grid
+    crate::features::thumbnail_grid::refresh_after_model_change(app);
+}
 
-                    common_sort_function(
-                        &model,
-                        active_tab,
-                        sort_function,
-                        sort_column_mode == SortColumnMode::Descending,
-                    )
-                }
-                SortIdx::Selection => {
-                    if sort_column_mode == SortColumnMode::Ascending {
-                        let sort_function = |e: &SingleMainListModel| e.checked;
-                        common_sort_function(&model, active_tab, sort_function, false)
-                    } else {
-                        let sort_function = |e: &SingleMainListModel| !e.checked;
-                        common_sort_function(&model, active_tab, sort_function, false)
-                    }
-                }
+/// Sorts a row list without a live model, so a caller can build the final order before diffing it.
+// fork: thumbnail-grid - the QR removal uses it to sort the refreshed rows before the row diff
+pub(crate) fn sort_rows(rows: Vec<SingleMainListModel>, active_tab: ActiveTab, sort_column_mode: SortColumnMode, column_idx: i32) -> Vec<SingleMainListModel> {
+    if active_tab == ActiveTab::ImagesWithQr {
+        // fork: images-with-qr - group headers move with their rows.
+        return crate::features::images_with_qr::sort::sort_rows_by_column(rows, sort_column_mode, column_idx);
+    }
+    let idx = active_tab.get_str_int_sort_idx(column_idx);
+    let reverse = sort_column_mode == SortColumnMode::Descending;
+    match idx {
+        SortIdx::StrIdx(str_idx) => {
+            let sort_function = |e: &SingleMainListModel| {
+                e.val_str
+                    .iter()
+                    .nth(str_idx as usize)
+                    .unwrap_or_else(|| panic!("Failed to get str index - {str_idx} on {} items", e.val_str.iter().count()))
             };
-
-            active_tab.set_tool_model(&app, new_model);
-        });
+            sorted_rows(rows, active_tab, sort_function, reverse)
+        }
+        SortIdx::IntIdx(int_idx) => {
+            let sort_function = |e: &SingleMainListModel| {
+                e.val_int
+                    .iter()
+                    .nth(int_idx as usize)
+                    .unwrap_or_else(|| panic!("Failed to get int index - {int_idx} on {} items", e.val_int.iter().count()))
+            };
+            sorted_rows(rows, active_tab, sort_function, reverse)
+        }
+        SortIdx::IntIdxPair(int_idx1, int_idx2) => {
+            let sort_function = |e: &SingleMainListModel| {
+                let items = e.val_int.iter().collect::<Vec<_>>();
+                connect_i32_into_u64(items[int_idx1 as usize], items[int_idx2 as usize])
+            };
+            sorted_rows(rows, active_tab, sort_function, reverse)
+        }
+        SortIdx::Selection => {
+            if sort_column_mode == SortColumnMode::Ascending {
+                sorted_rows(rows, active_tab, |e| e.checked, false)
+            } else {
+                sorted_rows(rows, active_tab, |e| !e.checked, false)
+            }
+        }
+    }
 }
 
 pub(crate) fn connect_sort(app: &MainWindow) {
@@ -97,6 +102,10 @@ pub(crate) fn connect_sort(app: &MainWindow) {
         };
 
         active_tab.set_tool_model(&app, new_model);
+        // fork: result-selection - the Slint shift cursor still holds the pre-sort index
+        app.invoke_reset_selection(active_tab);
+        // fork: thumbnail-grid
+        crate::features::thumbnail_grid::refresh_after_model_change(&app);
     });
 }
 
@@ -112,20 +121,15 @@ pub(crate) fn set_sort_buttons(app: &MainWindow) {
         })
         .collect::<Vec<_>>();
 
-    app.global::<GuiState>()
-        .set_sort_results_list(ModelRc::new(VecModel::from(new_sort_model)));
+    app.global::<GuiState>().set_sort_results_list(ModelRc::new(VecModel::from(new_sort_model)));
 }
 
 mod sorts {
     use super::{
-        ActiveTab, Model, ModelRc, SingleMainListModel, VecModel, common_sort_function,
-        convert_group_header_into_rc_model, group_by_header, recalculate_small_selection_if_needed,
+        ActiveTab, Model, ModelRc, SingleMainListModel, VecModel, common_sort_function, convert_group_header_into_rc_model, group_by_header, recalculate_small_selection_if_needed,
     };
 
-    pub(super) fn reverse_sort(
-        model: &ModelRc<SingleMainListModel>,
-        active_tab: ActiveTab,
-    ) -> ModelRc<SingleMainListModel> {
+    pub(super) fn reverse_sort(model: &ModelRc<SingleMainListModel>, active_tab: ActiveTab) -> ModelRc<SingleMainListModel> {
         if !active_tab.get_is_header_mode() {
             let mut items = model.iter().collect::<Vec<_>>();
             items.reverse();
@@ -144,19 +148,13 @@ mod sorts {
         new_model
     }
 
-    pub(super) fn sort_focus(
-        model: &ModelRc<SingleMainListModel>,
-        active_tab: ActiveTab,
-    ) -> ModelRc<SingleMainListModel> {
+    pub(super) fn sort_focus(model: &ModelRc<SingleMainListModel>, active_tab: ActiveTab) -> ModelRc<SingleMainListModel> {
         let sort_function = |e: &SingleMainListModel| !e.focused_row;
 
         common_sort_function(model, active_tab, sort_function, false)
     }
 
-    pub(super) fn sort_by_full_name(
-        model: &ModelRc<SingleMainListModel>,
-        active_tab: ActiveTab,
-    ) -> ModelRc<SingleMainListModel> {
+    pub(super) fn sort_by_full_name(model: &ModelRc<SingleMainListModel>, active_tab: ActiveTab) -> ModelRc<SingleMainListModel> {
         let sort_function = |e: &SingleMainListModel| {
             let name_idx = active_tab.get_str_name_idx();
             let path_idx = active_tab.get_str_path_idx();
@@ -174,18 +172,22 @@ fn common_sort_function<T: Ord>(
     sort_function: impl Fn(&SingleMainListModel) -> T,
     reverse: bool,
 ) -> ModelRc<SingleMainListModel> {
+    let rows = sorted_rows(model.iter().collect(), active_tab, sort_function, reverse);
+    let new_model = ModelRc::new(VecModel::from(rows));
+    recalculate_small_selection_if_needed(&new_model, active_tab);
+    new_model
+}
+
+fn sorted_rows<T: Ord>(mut rows: Vec<SingleMainListModel>, active_tab: ActiveTab, sort_function: impl Fn(&SingleMainListModel) -> T, reverse: bool) -> Vec<SingleMainListModel> {
     if !active_tab.get_is_header_mode() {
-        let mut items = model.iter().collect::<Vec<_>>();
-        items.sort_by_cached_key(&sort_function);
+        rows.sort_by_cached_key(&sort_function);
         if reverse {
-            items.reverse();
+            rows.reverse();
         }
-        let new_model = ModelRc::new(VecModel::from(items));
-        recalculate_small_selection_if_needed(&new_model, active_tab);
-        return new_model;
+        return rows;
     }
 
-    let mut grouped_items = group_by_header(model);
+    let mut grouped_items = group_by_rows(rows);
     for (_, items) in &mut grouped_items {
         items.sort_by_cached_key(&sort_function);
         if reverse {
@@ -193,15 +195,10 @@ fn common_sort_function<T: Ord>(
         }
     }
 
-    let new_model = convert_group_header_into_rc_model(grouped_items, model.row_count());
-    recalculate_small_selection_if_needed(&new_model, active_tab);
-    new_model
+    grouped_items.into_iter().flat_map(|(header, items)| std::iter::once(header).chain(items)).collect()
 }
 
-fn convert_group_header_into_rc_model(
-    grouped: Vec<(SingleMainListModel, Vec<SingleMainListModel>)>,
-    model_size: usize,
-) -> ModelRc<SingleMainListModel> {
+fn convert_group_header_into_rc_model(grouped: Vec<(SingleMainListModel, Vec<SingleMainListModel>)>, model_size: usize) -> ModelRc<SingleMainListModel> {
     let mut items = Vec::with_capacity(model_size);
     for (header, group) in grouped {
         items.push(header);
@@ -211,11 +208,15 @@ fn convert_group_header_into_rc_model(
 }
 
 fn group_by_header(model: &ModelRc<SingleMainListModel>) -> Vec<(SingleMainListModel, Vec<SingleMainListModel>)> {
+    group_by_rows(model.iter().collect())
+}
+
+fn group_by_rows(items: Vec<SingleMainListModel>) -> Vec<(SingleMainListModel, Vec<SingleMainListModel>)> {
     let mut grouped_items: Vec<(SingleMainListModel, Vec<SingleMainListModel>)> = Vec::new();
 
     let mut current_header: Option<SingleMainListModel> = None;
     let mut current_group: Vec<SingleMainListModel> = Vec::new();
-    for item in model.iter() {
+    for item in items {
         if item.header_row {
             if let Some(header) = current_header.take() {
                 assert!(!current_group.is_empty());
@@ -244,16 +245,12 @@ fn group_by_header(model: &ModelRc<SingleMainListModel>) -> Vec<(SingleMainListM
 mod tests {
     use slint::Model;
 
-    use crate::{
-        ActiveTab, SingleMainListModel,
-        common::create_model_from_model_vec,
-        connect_row_selection::initialize_selection_struct,
-        connect_sort::{
-            convert_group_header_into_rc_model, group_by_header,
-            sorts::{reverse_sort, sort_by_full_name, sort_focus},
-        },
-        test_common::get_model_vec,
-    };
+    use crate::common::create_model_from_model_vec;
+    use crate::connect_row_selection::initialize_selection_struct;
+    use crate::connect_sort::sorts::{reverse_sort, sort_by_full_name, sort_focus};
+    use crate::connect_sort::{convert_group_header_into_rc_model, group_by_header};
+    use crate::test_common::get_model_vec;
+    use crate::{ActiveTab, SingleMainListModel};
 
     #[test]
     fn group_by_header_splits_items_into_groups_correctly() {
@@ -372,56 +369,11 @@ mod tests {
 
         let sorted_model = sort_by_full_name(&model, active_tab);
 
-        assert_eq!(
-            sorted_model
-                .row_data(0)
-                .unwrap()
-                .val_str
-                .iter()
-                .skip(1)
-                .collect::<Vec<_>>(),
-            vec!["E", "A"]
-        );
-        assert_eq!(
-            sorted_model
-                .row_data(1)
-                .unwrap()
-                .val_str
-                .iter()
-                .skip(1)
-                .collect::<Vec<_>>(),
-            vec!["D", "B"]
-        );
-        assert_eq!(
-            sorted_model
-                .row_data(2)
-                .unwrap()
-                .val_str
-                .iter()
-                .skip(1)
-                .collect::<Vec<_>>(),
-            vec!["F", "B"]
-        );
-        assert_eq!(
-            sorted_model
-                .row_data(3)
-                .unwrap()
-                .val_str
-                .iter()
-                .skip(1)
-                .collect::<Vec<_>>(),
-            vec!["A", "C"]
-        );
-        assert_eq!(
-            sorted_model
-                .row_data(4)
-                .unwrap()
-                .val_str
-                .iter()
-                .skip(1)
-                .collect::<Vec<_>>(),
-            vec!["A", "D"]
-        );
+        assert_eq!(sorted_model.row_data(0).unwrap().val_str.iter().skip(1).collect::<Vec<_>>(), vec!["E", "A"]);
+        assert_eq!(sorted_model.row_data(1).unwrap().val_str.iter().skip(1).collect::<Vec<_>>(), vec!["D", "B"]);
+        assert_eq!(sorted_model.row_data(2).unwrap().val_str.iter().skip(1).collect::<Vec<_>>(), vec!["F", "B"]);
+        assert_eq!(sorted_model.row_data(3).unwrap().val_str.iter().skip(1).collect::<Vec<_>>(), vec!["A", "C"]);
+        assert_eq!(sorted_model.row_data(4).unwrap().val_str.iter().skip(1).collect::<Vec<_>>(), vec!["A", "D"]);
     }
 
     #[test]
@@ -445,25 +397,13 @@ mod tests {
         let sorted_model = sort_focus(&model, active_tab);
 
         assert!(sorted_model.row_data(0).unwrap().focused_row);
-        assert_eq!(
-            sorted_model.row_data(0).unwrap().val_int.iter().collect::<Vec<_>>(),
-            vec![15]
-        );
+        assert_eq!(sorted_model.row_data(0).unwrap().val_int.iter().collect::<Vec<_>>(), vec![15]);
         assert!(sorted_model.row_data(1).unwrap().focused_row);
-        assert_eq!(
-            sorted_model.row_data(1).unwrap().val_int.iter().collect::<Vec<_>>(),
-            vec![9]
-        );
+        assert_eq!(sorted_model.row_data(1).unwrap().val_int.iter().collect::<Vec<_>>(), vec![9]);
         assert!(!sorted_model.row_data(2).unwrap().focused_row);
-        assert_eq!(
-            sorted_model.row_data(2).unwrap().val_int.iter().collect::<Vec<_>>(),
-            vec![14]
-        );
+        assert_eq!(sorted_model.row_data(2).unwrap().val_int.iter().collect::<Vec<_>>(), vec![14]);
         assert!(!sorted_model.row_data(3).unwrap().focused_row);
-        assert_eq!(
-            sorted_model.row_data(3).unwrap().val_int.iter().collect::<Vec<_>>(),
-            vec![29]
-        );
+        assert_eq!(sorted_model.row_data(3).unwrap().val_int.iter().collect::<Vec<_>>(), vec![29]);
     }
 
     #[test]
@@ -484,25 +424,10 @@ mod tests {
 
         let sorted_model = reverse_sort(&model, active_tab);
 
-        assert_eq!(
-            sorted_model.row_data(0).unwrap().val_int.iter().collect::<Vec<_>>(),
-            vec![29, 0]
-        );
-        assert_eq!(
-            sorted_model.row_data(1).unwrap().val_int.iter().collect::<Vec<_>>(),
-            vec![15, 17]
-        );
-        assert_eq!(
-            sorted_model.row_data(2).unwrap().val_int.iter().collect::<Vec<_>>(),
-            vec![14, 50]
-        );
-        assert_eq!(
-            sorted_model.row_data(3).unwrap().val_int.iter().collect::<Vec<_>>(),
-            vec![9, 10]
-        );
-        assert_eq!(
-            sorted_model.row_data(4).unwrap().val_int.iter().collect::<Vec<_>>(),
-            vec![9, 9]
-        );
+        assert_eq!(sorted_model.row_data(0).unwrap().val_int.iter().collect::<Vec<_>>(), vec![29, 0]);
+        assert_eq!(sorted_model.row_data(1).unwrap().val_int.iter().collect::<Vec<_>>(), vec![15, 17]);
+        assert_eq!(sorted_model.row_data(2).unwrap().val_int.iter().collect::<Vec<_>>(), vec![14, 50]);
+        assert_eq!(sorted_model.row_data(3).unwrap().val_int.iter().collect::<Vec<_>>(), vec![9, 10]);
+        assert_eq!(sorted_model.row_data(4).unwrap().val_int.iter().collect::<Vec<_>>(), vec![9, 9]);
     }
 }

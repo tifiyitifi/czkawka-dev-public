@@ -3,80 +3,73 @@
 #![allow(clippy::allow_attributes)]
 #![allow(clippy::indexing_slicing)]
 
-use std::{
-    process,
-    rc::Rc,
-    sync::{Arc, atomic::AtomicBool},
-    time::Duration,
-};
+use std::process;
+use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+use std::time::Duration;
 
 use crossbeam_channel::{Receiver, Sender, unbounded};
-use czkawka_core::{
-    common::{
-        basic_gui_cli::process_cli_args,
-        config_cache_path::{print_infos_and_warnings, set_config_cache_path},
-        ffmpeg_utils::{check_if_ffprobe_ffmpeg_exists, get_working_hardware_encoders},
-        logger::{filtering_messages, print_version_mode, setup_logger},
-        progress_data::ProgressData,
-    },
-    tools::video_optimizer::HardwareEncoder,
-};
-use file_actions::{
-    connect_clean_exif::connect_clean,
-    connect_delete::{connect_delete_button, connect_trash_button},
-    connect_hardlink::connect_hardlink,
-    connect_move::connect_move,
-    connect_optimize_video::connect_optimize_video,
-    connect_rename::connect_rename,
-    connect_symlink::connect_symlink,
-};
+use czkawka_core::common::basic_gui_cli::process_cli_args;
+use czkawka_core::common::config_cache_path::{print_infos_and_warnings, set_config_cache_path};
+use czkawka_core::common::ffmpeg_utils::{check_if_ffprobe_ffmpeg_exists, get_working_hardware_encoders};
+use czkawka_core::common::logger::{filtering_messages, print_version_mode, setup_logger};
+use czkawka_core::common::progress_data::ProgressData;
+use czkawka_core::tools::video_optimizer::HardwareEncoder;
+use file_actions::connect_clean_exif::connect_clean;
+use file_actions::connect_delete::{connect_delete_button, connect_trash_button};
+use file_actions::connect_hardlink::connect_hardlink;
+use file_actions::connect_move::connect_move;
+use file_actions::connect_optimize_video::connect_optimize_video;
+use file_actions::connect_rename::connect_rename;
+use file_actions::connect_symlink::connect_symlink;
 use log::{error, info};
 use slint::{Timer, TimerMode, VecModel};
 
+use crate::clear_outdated_video_thumbnails::clear_outdated_video_thumbnails;
+use crate::common::{check_if_all_included_dirs_are_referenced, check_if_there_are_any_included_folders};
+use crate::connect_build_info::{apply_build_info, connect_build_info, start_build_info_background_probes};
+use crate::connect_clean_cache::connect_clean_cache;
+use crate::connect_compare::connect_compare;
+use crate::connect_directories_changes::connect_add_remove_directories;
+use crate::connect_open::connect_open_items;
+use crate::connect_progress_receiver::connect_progress_gathering;
+use crate::connect_row_selection::connect_row_selections;
+use crate::connect_save::connect_save;
+use crate::connect_scan::connect_scan_button;
+use crate::connect_select::connect_select;
+use crate::connect_show_confirmation::connect_show_confirmation;
+use crate::connect_show_preview::connect_show_preview;
+use crate::connect_sort::{connect_sort, connect_sort_column};
+use crate::connect_stop::connect_stop_button;
+use crate::connect_tab_changed::connect_tab_changed;
+use crate::connect_translation::connect_translations;
+use crate::create_calculate_task_size::create_calculate_task_size;
+use crate::disk_usage::connect_disk_usage;
+// fork: similar-images-antidupl
+use crate::features::similar_images_antidupl::actions::{connect_actions as connect_similar_images_antidupl_actions, shutdown as shutdown_similar_images_antidupl_actions};
+use crate::features::similar_images_antidupl::{
+    compare as similar_images_antidupl_compare, history as similar_images_antidupl_history, path_configs_ui as similar_images_antidupl_path_configs,
+    path_groups as similar_images_antidupl_path_groups,
+};
+// fork: thumbnail-grid
+use crate::features::thumbnail_grid as thumbnail_grid_feature;
+use crate::help::connect_help;
+use crate::save_on_exit::SaveOnExit;
+use crate::set_initial_gui_info::set_initial_gui_infos;
+use crate::set_initial_scroll_list_data_indexes::set_initial_scroll_list_data_indexes;
 // TODO - at start this should be used, to be sure that rust models are in sync with slint models
 // currently I need to do this manually - https://github.com/slint-ui/slint/issues/7632
 // use crate::set_initial_gui_info::set_initial_gui_infos;
-use crate::settings::{
-    connect_changing_settings_preset, create_default_settings_files, load_initial_settings_from_file,
-    save_all_settings_to_file, set_initial_settings_to_gui,
-};
-use crate::{
-    clear_outdated_video_thumbnails::clear_outdated_video_thumbnails,
-    common::{check_if_all_included_dirs_are_referenced, check_if_there_are_any_included_folders},
-    connect_build_info::{apply_build_info, connect_build_info, start_build_info_background_probes},
-    connect_clean_cache::connect_clean_cache,
-    connect_column_drag::connect_column_drag,
-    connect_compare::connect_compare,
-    connect_directories_changes::connect_add_remove_directories,
-    connect_open::connect_open_items,
-    connect_progress_receiver::connect_progress_gathering,
-    connect_row_selection::connect_row_selections,
-    connect_save::connect_save,
-    connect_scan::{ScanSessions, any_scan_running, connect_scan_button, init_tab_scans},
-    connect_select::connect_select,
-    connect_show_confirmation::connect_show_confirmation,
-    connect_show_preview::connect_show_preview,
-    connect_sort::{connect_sort, connect_sort_column},
-    connect_stop::connect_stop_button,
-    connect_tab_changed::connect_tab_changed,
-    connect_translation::connect_translations,
-    create_calculate_task_size::create_calculate_task_size,
-    disk_usage::connect_disk_usage,
-    file_search::connect_file_search,
-    help::connect_help,
-    save_on_exit::SaveOnExit,
-    set_initial_gui_info::set_initial_gui_infos,
-    set_initial_scroll_list_data_indexes::set_initial_scroll_list_data_indexes,
-    shared_models::SharedModels,
-    tools_visibility::connect_tools_visibility,
-};
+use crate::settings::{connect_changing_settings_preset, create_default_settings_files, load_initial_settings_from_file, save_all_settings_to_file, set_initial_settings_to_gui};
+use crate::shared_models::SharedModels;
+use crate::tools_visibility::connect_tools_visibility;
 
 mod audio_player;
 mod clear_outdated_video_thumbnails;
 mod common;
 mod connect_build_info;
 mod connect_clean_cache;
-mod connect_column_drag;
 mod connect_compare;
 mod connect_directories_changes;
 mod connect_open;
@@ -94,8 +87,9 @@ mod connect_tab_changed;
 mod connect_translation;
 mod create_calculate_task_size;
 mod disk_usage;
+// fork: images-with-qr
+mod features;
 mod file_actions;
-mod file_search;
 mod gpu_info;
 mod help;
 mod localizer_krokiet;
@@ -113,31 +107,27 @@ mod simpler_model;
 #[cfg(test)]
 mod test_common;
 mod tools_visibility;
-#[cfg(test)]
-mod ui_tests;
 
 // Slint's generated code triggers many clippy lints (unwrap_used, indexing_slicing, ...)
 // that we enforce ourselves but cannot influence in third-party generated code.
-#[allow(
-    clippy::all,
-    clippy::pedantic,
-    clippy::nursery,
-    clippy::restriction,
-    clippy::cargo,
-    unused_qualifications
-)]
+#[allow(clippy::all, clippy::pedantic, clippy::nursery, clippy::restriction, clippy::cargo, unused_qualifications)]
 mod ui {
     slint::include_modules!();
 }
 pub use ui::*;
 
 fn main() {
+    // fork: app-update - hidden helper mode must run before any UI or settings setup
+    if let Some(exit_code) = crate::features::app_update::run_helper_if_requested() {
+        process::exit(exit_code);
+    }
     #[cfg(target_os = "macos")]
     macos_path::add_homebrew_to_path();
     #[cfg(target_os = "macos")]
     notification_manager::set_macos_notification_sender();
     renderer_selection::apply_preferred_renderer();
-    let config_cache_path_set_result = set_config_cache_path("Czkawka", "Krokiet");
+    // fork: fork-branding
+    let config_cache_path_set_result = set_config_cache_path("Czkawka ImgPlus", "Czkawka ImgPlus");
     let cli_args = process_cli_args("Krokiet", "krokiet_gui", std::env::args().skip(1).collect());
 
     let (base_settings, custom_settings, preset_to_load) = load_initial_settings_from_file(cli_args.as_ref());
@@ -145,23 +135,23 @@ fn main() {
         // SAFETY:
         // set_var is safe when using on single threaded context
         unsafe {
-            std::env::set_var(
-                "SLINT_SCALE_FACTOR",
-                format!("{:.2}", base_settings.manual_application_scale),
-            );
+            std::env::set_var("SLINT_SCALE_FACTOR", format!("{:.2}", base_settings.manual_application_scale));
         }
     }
 
     setup_logger(false, "krokiet", filtering_messages);
+    match std::env::current_exe() {
+        Ok(path) => info!("Executable: {}", path.display()),
+        Err(error) => info!("Cannot read the executable path: {error}"),
+    }
     print_version_mode("Krokiet");
-    print_infos_and_warnings(
-        config_cache_path_set_result.infos,
-        config_cache_path_set_result.warnings,
-    );
+    print_infos_and_warnings(config_cache_path_set_result.infos, config_cache_path_set_result.warnings);
     print_krokiet_features();
     gpu_info::log_session_info();
 
     create_default_settings_files();
+    // fork: images-with-qr
+    crate::features::images_with_qr::cleanup_stale_preview_directories();
 
     let save_on_exit = SaveOnExit::default();
     #[cfg(target_os = "macos")]
@@ -197,7 +187,6 @@ fn main() {
     let stop_flag: Arc<AtomicBool> = Arc::default();
 
     zeroing_all_models(&app);
-    init_tab_scans(&app);
 
     let shared_models = SharedModels::new_shared();
 
@@ -220,12 +209,8 @@ fn main() {
         app.global::<Callabler>().invoke_tab_changed();
     }
 
-    if cli_start_scan
-        && (!check_if_there_are_any_included_folders(&app) || check_if_all_included_dirs_are_referenced(&app))
-    {
-        error!(
-            "Cannot start the requested scan: no included folders are configured, or all included folders are marked as referenced."
-        );
+    if cli_start_scan && (!check_if_there_are_any_included_folders(&app) || check_if_all_included_dirs_are_referenced(&app)) {
+        error!("Cannot start the requested scan: no included folders are configured, or all included folders are marked as referenced.");
         process::exit(1);
     }
 
@@ -234,24 +219,28 @@ fn main() {
     connect_build_info(&app);
     start_build_info_background_probes(&app);
 
-    connect_delete_button(&app, progress_sender.clone(), stop_flag.clone());
-    connect_trash_button(&app, progress_sender.clone(), stop_flag.clone());
-    let scan_sessions = ScanSessions::default();
-    connect_scan_button(
-        &app,
-        scan_sessions.clone(),
-        Arc::clone(&shared_models),
-        Arc::clone(&audio_player),
-    );
+    connect_delete_button(&app, progress_sender.clone(), stop_flag.clone(), Arc::clone(&shared_models));
+    connect_trash_button(&app, progress_sender.clone(), stop_flag.clone(), Arc::clone(&shared_models));
+    // fork: images-with-qr
+    crate::features::images_with_qr::remove::connect_archive_removal(&app, progress_sender.clone(), stop_flag.clone(), Arc::clone(&shared_models));
+    connect_scan_button(&app, progress_sender.clone(), stop_flag.clone(), Arc::clone(&shared_models), Arc::clone(&audio_player));
     connect_disk_usage(&app, Arc::clone(&shared_models));
-    connect_file_search(&app);
-    connect_stop_button(&app, scan_sessions, stop_flag.clone());
+    connect_stop_button(&app, stop_flag.clone());
     connect_open_items(&app);
     connect_progress_gathering(&app, progress_receiver);
     connect_add_remove_directories(&app);
     connect_show_preview(&app, Arc::clone(&shared_models));
-    connect_compare(&app, Arc::clone(&shared_models));
+    connect_compare(&app, &shared_models);
+    // fork: similar-images-antidupl
+    connect_similar_images_antidupl_actions(&app, &shared_models);
+    similar_images_antidupl_compare::connect(&app);
+    thumbnail_grid_feature::connect(&app);
+    similar_images_antidupl_history::connect(&app, &shared_models);
+    similar_images_antidupl_path_groups::connect(&app);
+    similar_images_antidupl_path_configs::connect(&app);
     connect_translations(&app);
+    // fork: app-update
+    crate::features::app_update::connect(&app);
     connect_tools_visibility(&app);
     connect_help(&app);
     connect_changing_settings_preset(&app);
@@ -261,17 +250,25 @@ fn main() {
     connect_optimize_video(&app, progress_sender.clone(), stop_flag.clone());
     connect_clean(&app, progress_sender.clone(), stop_flag.clone());
     connect_hardlink(&app, progress_sender.clone(), stop_flag.clone());
-    connect_symlink(&app, progress_sender, stop_flag);
+    connect_symlink(&app, progress_sender, stop_flag.clone());
     connect_save(&app, Arc::clone(&shared_models));
     connect_row_selections(&app);
     connect_sort(&app);
     connect_sort_column(&app);
-    connect_column_drag(&app);
+    // fork: images-with-qr
+    crate::features::images_with_qr::sort::connect(&app);
     let (task_sender, task_receiver) = std::sync::mpsc::channel();
     connect_tab_changed(&app, task_sender.clone());
     create_calculate_task_size(task_receiver);
     connect_clean_cache(&app, task_sender);
     connect_show_confirmation(&app, Arc::clone(&shared_models));
+
+    // fork: session
+    crate::features::session::restore_on_startup(&app, &shared_models, &stop_flag);
+
+    // fork: similar-images-antidupl
+    similar_images_antidupl_history::load_latest_on_startup(&app, &shared_models);
+    similar_images_antidupl_path_groups::refresh_summary(&app);
 
     clear_outdated_video_thumbnails(&app);
 
@@ -284,7 +281,7 @@ fn main() {
         let timer = Timer::default();
         timer.start(TimerMode::Repeated, Duration::from_millis(200), move || {
             let Some(app) = weak.upgrade() else { return };
-            if !any_scan_running(&app) {
+            if !app.get_scanning() {
                 slint::quit_event_loop().expect("event loop must be running while this timer fires");
             }
         });
@@ -292,19 +289,24 @@ fn main() {
     });
 
     if cli_start_scan {
+        app.set_scanning(true);
+        app.set_text_summary_text(app.global::<Translations>().get_searching_text());
         let active_tab = app.global::<GuiState>().get_active_tab();
         app.invoke_scan_starting(active_tab);
     }
 
     let app_weak = app.as_weak();
     save_on_exit.set(move || {
-        let app = app_weak
-            .upgrade()
-            .expect("MainWindow dropped before settings were saved");
+        let app = app_weak.upgrade().expect("MainWindow dropped before settings were saved");
         save_all_settings_to_file(&app, original_preset_idx, explicit_cli_preset_used);
     });
 
-    match app.run() {
+    let run_result = app.run();
+    // fork: images-with-qr
+    crate::features::images_with_qr::cleanup_preview_directories();
+    // fork: similar-images-antidupl
+    shutdown_similar_images_antidupl_actions();
+    match run_result {
         Ok(()) => save_on_exit.run(),
         Err(e) => {
             error!("Error during running the application: {e}");
@@ -312,8 +314,6 @@ fn main() {
         }
     }
     notification_manager::wait_for_pending_notifications();
-    // The OS frees the memory of the process at once, while dropping the models and tables of millions of rows by hand delays the exit by ~100 ms
-    process::exit(0);
 }
 
 pub fn show_critical_error(error: String) {
@@ -327,6 +327,10 @@ pub(crate) fn zeroing_all_models(app: &MainWindow) {
     app.set_empty_folder_model(Rc::new(VecModel::default()).into());
     app.set_empty_files_model(Rc::new(VecModel::default()).into());
     app.set_similar_images_model(Rc::new(VecModel::default()).into());
+    // fork: similar-images-antidupl
+    app.set_similar_images_antidupl_model(Rc::new(VecModel::default()).into());
+    // fork: images-with-qr
+    app.set_images_with_qr_model(Rc::new(VecModel::default()).into());
     app.set_duplicate_files_model(Rc::new(VecModel::default()).into());
     app.set_similar_music_model(Rc::new(VecModel::default()).into());
     app.set_big_files_model(Rc::new(VecModel::default()).into());
@@ -345,11 +349,7 @@ pub(crate) fn zeroing_all_models(app: &MainWindow) {
 #[expect(unused_mut)]
 pub(crate) fn print_available_hw_accelerations() {
     let hw_accels = czkawka_core::common::ffmpeg_utils::get_available_hw_accelerations();
-    info!(
-        "Available HW accelerations({}): [{}]",
-        hw_accels.len(),
-        hw_accels.join(", ")
-    );
+    info!("Available HW accelerations({}): [{}]", hw_accels.len(), hw_accels.join(", "));
 }
 
 /// Probe which hardware encoders actually work on this machine and restrict the combo-box
@@ -370,27 +370,17 @@ fn update_available_hardware_encoders(app: &MainWindow) {
         info!(
             "Working HW encoders({}): [{}]",
             working.len(),
-            working
-                .iter()
-                .map(|e| e.as_display_name())
-                .collect::<Vec<_>>()
-                .join(", ")
+            working.iter().map(|e| e.as_display_name()).collect::<Vec<_>>().join(", ")
         );
 
         let _ = slint::invoke_from_event_loop(move || {
             let Some(app) = app_weak.upgrade() else { return };
             let settings = app.global::<Settings>();
-            let current_encoder = current_value
-                .to_lowercase()
-                .parse::<HardwareEncoder>()
-                .unwrap_or_default();
+            let current_encoder = current_value.to_lowercase().parse::<HardwareEncoder>().unwrap_or_default();
 
             let all_encoders: Vec<HardwareEncoder> = std::iter::once(HardwareEncoder::None).chain(working).collect();
             let new_index = all_encoders.iter().position(|&e| e == current_encoder).unwrap_or(0) as i32;
-            let config: Vec<slint::SharedString> = all_encoders
-                .iter()
-                .map(|e| slint::SharedString::from(e.as_display_name()))
-                .collect();
+            let config: Vec<slint::SharedString> = all_encoders.iter().map(|e| slint::SharedString::from(e.as_display_name())).collect();
 
             settings.set_video_optimizer_sub_hardware_encoder_config(Rc::new(VecModel::from(config)).into());
             settings.set_video_optimizer_sub_hardware_encoder_index(new_index);
@@ -398,7 +388,8 @@ fn update_available_hardware_encoders(app: &MainWindow) {
     });
 }
 
-#[allow(clippy::allow_attributes, clippy::vec_init_then_push, unused_mut)]
+#[allow(clippy::allow_attributes)]
+#[allow(clippy::vec_init_then_push)]
 pub(crate) fn print_krokiet_features() {
     let mut features: Vec<&str> = Vec::new();
 

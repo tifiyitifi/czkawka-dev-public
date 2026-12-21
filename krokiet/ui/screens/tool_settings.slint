@@ -1,20 +1,24 @@
 import { Button, CheckBox, ComboBox, LineEdit, ScrollView, Slider } from "std-widgets.slint";
 import { ActiveTab } from "../globals/common.slint";
 import { DiskUsageState } from "../globals/disk_usage_state.slint";
-import { FileSearchState } from "../globals/file_search_state.slint";
 import { Settings } from "../globals/settings.slint";
 import { GuiState } from "../globals/gui_state.slint";
 import { TextComponent } from "settings_list.slint";
 import { Translations } from "../globals/translations.slint";
 import { FontSizes } from "../globals/fonts.slint";
+import { ColorPalette } from "../globals/color_palette.slint";
 import { Callabler } from "../globals/callabler.slint";
 import { HintText } from "../components/hint_text.slint";
+import { AntiDuplCallabler, AntiDuplState } from "../features/similar_images_antidupl/actions.slint";
+import { ArchiveScanNote } from "../features/images_with_qr/archive_note.slint";
+import { ThumbnailGridCallabler, ThumbnailGridState } from "../features/thumbnail_grid/state.slint";
 
 component ComboBoxWrapper inherits HorizontalLayout {
     in-out property <string> text;
     in-out property <[string]> model;
     in-out property <int> current_index;
     in-out property <string> current_value: root.model[root.current_index];
+    in-out property <bool> enabled: true;
     spacing: 5px;
     vertical-stretch: 0;
     Text {
@@ -24,6 +28,7 @@ component ComboBoxWrapper inherits HorizontalLayout {
     }
 
     ComboBox {
+        enabled: root.enabled;
         model: root.model;
         current_index <=> root.current_index;
         current_value <=> root.current_value;
@@ -71,6 +76,7 @@ component SliderWrapper inherits HorizontalLayout {
     in-out property <string> text;
     in-out property <string> end_text;
     in-out property <string> max_end_text;
+    in-out property <bool> enabled: true;
     callback value_changed();
     spacing: 5px;
     vertical-stretch: 0;
@@ -81,6 +87,7 @@ component SliderWrapper inherits HorizontalLayout {
     }
 
     Slider {
+        enabled: root.enabled;
         min-width: 30px;
         minimum <=> root.minimum;
         maximum <=> root.maximum;
@@ -108,8 +115,81 @@ component SliderWrapper inherits HorizontalLayout {
     }
 }
 
+component ImageScanOptions inherits VerticalLayout {
+    in-out property <bool> enabled: true;
+    spacing: 5px;
+
+    ComboBoxWrapper {
+        enabled: root.enabled;
+        text: Translations.subsettings_images_hash_size_text;
+        model: Settings.similar_images_sub_available_hash_size;
+        current_index <=> Settings.similar_images_sub_hash_size_index;
+        current_value <=> Settings.similar_images_sub_hash_size_value;
+    }
+
+    ComboBoxWrapper {
+        enabled: root.enabled;
+        text: Translations.subsettings_images_resize_algorithm_text;
+        model: Settings.similar_images_sub_available_resize_algorithm;
+        current_index <=> Settings.similar_images_sub_resize_algorithm_index;
+        current_value <=> Settings.similar_images_sub_resize_algorithm_value;
+    }
+
+    ComboBoxWrapper {
+        enabled: root.enabled;
+        text: Translations.subsettings_images_duplicates_hash_type_text;
+        model: Settings.similar_images_sub_available_hash_type;
+        current_index <=> Settings.similar_images_sub_hash_alg_index;
+        current_value <=> Settings.similar_images_sub_hash_alg_value;
+    }
+
+    ComboBoxWrapper {
+        enabled: root.enabled;
+        text: Translations.subsettings_images_geometric_invariance_text;
+        model: Settings.similar_images_sub_available_geometric_invariance;
+        current_index <=> Settings.similar_images_sub_geometric_invariance_index;
+        current_value <=> Settings.similar_images_sub_geometric_invariance_value;
+    }
+}
+
+component ImageFilterOptions inherits VerticalLayout {
+    in-out property <bool> enabled: true;
+    spacing: 5px;
+
+    SliderWrapper {
+        enabled: root.enabled;
+        text: Translations.subsettings_images_max_difference_text;
+        end_text: "(" + round(Settings.similar_images_sub_current_similarity) + "/" + round(Settings.similar_images_sub_max_similarity) + ")";
+        max_end_text: "(" + round(Settings.similar_images_sub_max_similarity) + "/" + round(Settings.similar_images_sub_max_similarity) + ")";
+        maximum <=> Settings.similar_images_sub_max_similarity;
+        value <=> Settings.similar_images_sub_current_similarity;
+    }
+}
+
+component ThumbnailGridOptions inherits VerticalLayout {
+    spacing: 5px;
+
+    // fork: thumbnail-grid
+    SliderWrapper {
+        text: Translations.antidupl_thumbnail_size_text;
+        end_text: round(Settings.similar_images_antidupl_thumbnail_size) + " px";
+        max_end_text: round(Settings.similar_images_antidupl_thumbnail_size_max) + " px";
+        minimum <=> Settings.similar_images_antidupl_thumbnail_size_min;
+        maximum <=> Settings.similar_images_antidupl_thumbnail_size_max;
+        value <=> Settings.similar_images_antidupl_thumbnail_size;
+        value_changed => { ThumbnailGridCallabler.thumbnail_size_changed(); }
+    }
+
+    Text {
+        text: ThumbnailGridState.thumbnail_cache_info;
+        color: ColorPalette.hint_color;
+        font-size: FontSizes.small;
+    }
+}
+
 export component ToolSettings inherits ScrollView {
     in property <length> limit_height: 400px;
+    callback close_requested();
     // Wrapped text is measured at its current width, so hints need an explicit one for the popup height to be right
     private property <length> hint_width: root.width - 36px;
 
@@ -131,32 +211,96 @@ export component ToolSettings inherits ScrollView {
                 hint_width: root.hint_width;
             }
 
-            ComboBoxWrapper {
-                text: Translations.subsettings_images_hash_size_text;
-                model: Settings.similar_images_sub_available_hash_size;
-                current_index <=> Settings.similar_images_sub_hash_size_index;
-                current_value <=> Settings.similar_images_sub_hash_size_value;
+            ImageScanOptions { }
+
+            Rectangle {
+                height: 6px;
             }
 
-            ComboBoxWrapper {
-                text: Translations.subsettings_images_resize_algorithm_text;
-                model: Settings.similar_images_sub_available_resize_algorithm;
-                current_index <=> Settings.similar_images_sub_resize_algorithm_index;
-                current_value <=> Settings.similar_images_sub_resize_algorithm_value;
+            OptionsGroupHeader {
+                title: Translations.subsettings_filter_options_text;
+                hint: Translations.subsettings_filter_options_hint_text;
+                hint_width: root.hint_width;
             }
 
-            ComboBoxWrapper {
-                text: Translations.subsettings_images_duplicates_hash_type_text;
-                model: Settings.similar_images_sub_available_hash_type;
-                current_index <=> Settings.similar_images_sub_hash_alg_index;
-                current_value <=> Settings.similar_images_sub_hash_alg_value;
+            ImageFilterOptions { }
+
+            CheckBoxWrapper {
+                text: Translations.subsettings_images_ignore_same_size_text;
+                checked <=> Settings.similar_images_sub_ignore_same_size;
             }
 
-            ComboBoxWrapper {
-                text: Translations.subsettings_images_geometric_invariance_text;
-                model: Settings.similar_images_sub_available_geometric_invariance;
-                current_index <=> Settings.similar_images_sub_geometric_invariance_index;
-                current_value <=> Settings.similar_images_sub_geometric_invariance_value;
+            CheckBoxWrapper {
+                text: Translations.subsettings_images_ignore_same_resolution_text;
+                checked <=> Settings.similar_images_sub_ignore_same_resolution;
+            }
+
+            ThumbnailGridOptions { }
+
+            Rectangle { }
+        }
+
+        // fork: images-with-qr
+        if GuiState.active_tab == ActiveTab.ImagesWithQr: VerticalLayout {
+            spacing: 5px;
+            padding: 10px;
+
+            property <bool> comparison_enabled: !Settings.images_with_qr_scan_archives
+                || Settings.images_with_qr_compare_within_archive
+                || (!Settings.images_with_qr_group_by_archive && Settings.images_with_qr_compare_across_archives);
+
+            OptionsGroupHeader {
+                title: Translations.subsettings_images_with_qr_archive_options_text;
+                hint: Translations.subsettings_images_with_qr_archive_options_hint_text;
+                hint_width: root.hint_width;
+            }
+
+            CheckBoxWrapper {
+                text: Translations.subsettings_images_with_qr_scan_archives_text;
+                checked <=> Settings.images_with_qr_scan_archives;
+            }
+
+            VerticalLayout {
+                padding-left: 16px;
+                spacing: 2px;
+
+                CheckBoxWrapper {
+                    enabled: Settings.images_with_qr_scan_archives;
+                    text: Translations.subsettings_images_with_qr_group_by_archive_text;
+                    checked <=> Settings.images_with_qr_group_by_archive;
+                }
+
+                CheckBoxWrapper {
+                    enabled: Settings.images_with_qr_scan_archives;
+                    text: Translations.subsettings_images_with_qr_compare_within_archive_text;
+                    checked <=> Settings.images_with_qr_compare_within_archive;
+                }
+
+                CheckBoxWrapper {
+                    enabled: Settings.images_with_qr_scan_archives && !Settings.images_with_qr_group_by_archive;
+                    text: Translations.subsettings_images_with_qr_compare_across_archives_text;
+                    checked <=> Settings.images_with_qr_compare_across_archives;
+                }
+
+                if Settings.images_with_qr_scan_archives && Settings.images_with_qr_group_by_archive: HintText {
+                    text: Translations.images_with_qr_compare_across_hint_text;
+                }
+            }
+
+            ArchiveScanNote { }
+
+            Rectangle {
+                height: 6px;
+            }
+
+            OptionsGroupHeader {
+                title: Translations.subsettings_images_with_qr_comparison_options_text;
+                hint: Translations.subsettings_images_with_qr_comparison_options_hint_text;
+                hint_width: root.hint_width;
+            }
+
+            ImageScanOptions {
+                enabled: comparison_enabled;
             }
 
             Rectangle {
@@ -169,22 +313,138 @@ export component ToolSettings inherits ScrollView {
                 hint_width: root.hint_width;
             }
 
+            ImageFilterOptions {
+                enabled: comparison_enabled;
+            }
+
+            ThumbnailGridOptions { }
+
+            Rectangle { }
+        }
+
+        // fork: similar-images-antidupl
+        if GuiState.active_tab == ActiveTab.SimilarImagesAntiDupl: VerticalLayout {
+            spacing: 5px;
+            padding: 10px;
+
+            OptionsGroupHeader {
+                title: Translations.subsettings_filter_options_text;
+                hint: Translations.antidupl_hint_text;
+                hint_width: root.hint_width;
+            }
+
             SliderWrapper {
                 text: Translations.subsettings_images_max_difference_text;
-                end_text: "(" + round(Settings.similar_images_sub_current_similarity) + "/" + round(Settings.similar_images_sub_max_similarity) + ")";
-                max_end_text: "(" + round(Settings.similar_images_sub_max_similarity) + "/" + round(Settings.similar_images_sub_max_similarity) + ")";
-                maximum <=> Settings.similar_images_sub_max_similarity;
-                value <=> Settings.similar_images_sub_current_similarity;
+                end_text: "(" + round(Settings.similar_images_antidupl_current_difference) + "/" + round(Settings.similar_images_antidupl_max_difference) + ")";
+                max_end_text: "(" + round(Settings.similar_images_antidupl_max_difference) + "/" + round(Settings.similar_images_antidupl_max_difference) + ")";
+                maximum <=> Settings.similar_images_antidupl_max_difference;
+                value <=> Settings.similar_images_antidupl_current_difference;
+            }
+
+            CheckBoxWrapper {
+                text: Translations.antidupl_detect_transformations_text;
+                checked <=> Settings.similar_images_antidupl_detect_transformations;
+            }
+
+            CheckBoxWrapper {
+                text: Translations.antidupl_dry_run_text;
+                checked <=> Settings.similar_images_antidupl_dry_run;
             }
 
             CheckBoxWrapper {
                 text: Translations.subsettings_images_ignore_same_size_text;
-                checked <=> Settings.similar_images_sub_ignore_same_size;
+                checked <=> Settings.similar_images_antidupl_ignore_same_size;
             }
 
             CheckBoxWrapper {
                 text: Translations.subsettings_images_ignore_same_resolution_text;
-                checked <=> Settings.similar_images_sub_ignore_same_resolution;
+                checked <=> Settings.similar_images_antidupl_ignore_same_resolution;
+            }
+
+            SliderWrapper {
+                text: Translations.antidupl_thumbnail_size_text;
+                end_text: round(Settings.similar_images_antidupl_thumbnail_size) + " px";
+                max_end_text: round(Settings.similar_images_antidupl_thumbnail_size_max) + " px";
+                minimum <=> Settings.similar_images_antidupl_thumbnail_size_min;
+                maximum <=> Settings.similar_images_antidupl_thumbnail_size_max;
+                value <=> Settings.similar_images_antidupl_thumbnail_size;
+                value_changed => { ThumbnailGridCallabler.thumbnail_size_changed(); }
+            }
+
+            Text {
+                text: ThumbnailGridState.thumbnail_cache_info;
+                color: ColorPalette.hint_color;
+                font-size: FontSizes.small;
+            }
+
+            CheckBoxWrapper {
+                text: Translations.antidupl_prepare_groups_text;
+                checked <=> Settings.similar_images_antidupl_prepare_compare_groups;
+            }
+
+            CheckBoxWrapper {
+                text: Translations.antidupl_history_enabled_text;
+                checked <=> Settings.similar_images_antidupl_history_enabled;
+            }
+
+            SliderWrapper {
+                text: Translations.antidupl_history_max_entries_text;
+                end_text: "" + round(Settings.similar_images_antidupl_history_max_entries);
+                max_end_text: "" + round(Settings.similar_images_antidupl_history_max_entries_max);
+                minimum <=> Settings.similar_images_antidupl_history_max_entries_min;
+                maximum <=> Settings.similar_images_antidupl_history_max_entries_max;
+                value <=> Settings.similar_images_antidupl_history_max_entries;
+                value_changed => { AntiDuplCallabler.history_settings_changed(); }
+            }
+
+            Text {
+                text: AntiDuplState.history_estimate;
+                color: ColorPalette.hint_color;
+                font-size: FontSizes.small;
+            }
+
+            CheckBoxWrapper {
+                text: Translations.antidupl_history_load_last_text;
+                checked <=> Settings.similar_images_antidupl_history_load_last;
+            }
+
+            Button {
+                text: Translations.antidupl_history_button_text;
+                clicked => { AntiDuplCallabler.open_history(); }
+            }
+
+            CheckBoxWrapper {
+                text: Translations.antidupl_path_configs_auto_save;
+                checked <=> Settings.similar_images_antidupl_auto_save_path_config;
+            }
+
+            SliderWrapper {
+                text: Translations.antidupl_path_configs_max_entries;
+                end_text: "" + round(Settings.similar_images_antidupl_path_config_max_entries);
+                max_end_text: "" + round(Settings.similar_images_antidupl_path_config_max_entries_max);
+                minimum <=> Settings.similar_images_antidupl_path_config_max_entries_min;
+                maximum <=> Settings.similar_images_antidupl_path_config_max_entries_max;
+                value <=> Settings.similar_images_antidupl_path_config_max_entries;
+            }
+
+            Button {
+                text: Translations.antidupl_path_groups_button + ": " + AntiDuplState.path_groups_summary;
+                clicked => {
+                    root.close_requested();
+                    AntiDuplCallabler.open_path_groups();
+                }
+            }
+
+            Text {
+                text: AntiDuplState.ignored_summary;
+                color: ColorPalette.hint_color;
+                font-size: FontSizes.small;
+            }
+
+            Button {
+                text: Translations.antidupl_clear_ignored_text;
+                enabled: AntiDuplState.ignored_count > 0;
+                clicked => { AntiDuplCallabler.clear_ignored(); }
             }
 
             Rectangle { }
@@ -997,46 +1257,6 @@ export component ToolSettings inherits ScrollView {
                 value_changed => {
                     DiskUsageState.options_changed();
                 }
-            }
-
-            Rectangle { }
-        }
-        if GuiState.active_tab == ActiveTab.FileSearch: VerticalLayout {
-            spacing: 5px;
-            padding: 10px;
-
-            CheckBoxWrapper {
-                text: Translations.disk_usage_ignore_excluded_items_text;
-                checked <=> FileSearchState.ignore_excluded_items;
-            }
-
-            CheckBoxWrapper {
-                text: Translations.disk_usage_ignore_excluded_directories_text;
-                checked <=> FileSearchState.ignore_excluded_directories;
-            }
-
-            HintText {
-                width: root.hint_width;
-                hint_text: Translations.file_search_ignore_excluded_hint_text;
-            }
-
-            Rectangle {
-                height: 6px;
-            }
-
-            ComboBoxWrapper {
-                text: Translations.disk_usage_content_detection_text;
-                model: [
-                    Translations.disk_usage_content_detection_extension_text,
-                    Translations.disk_usage_content_detection_large_text,
-                    Translations.disk_usage_content_detection_all_text,
-                ];
-                current_index <=> FileSearchState.content_detection_index;
-            }
-
-            HintText {
-                width: root.hint_width;
-                hint_text: Translations.disk_usage_content_detection_hint_text;
             }
 
             Rectangle { }

@@ -3,18 +3,16 @@ pub mod core;
 mod tests;
 pub mod traits;
 
-use std::{
-    fmt::Display,
-    path::{Path, PathBuf},
-    time::Duration,
-};
+use std::fmt::Display;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{
-    common::{model::FileEntry, tool_data::CommonToolData, traits::ResultEntry},
-    flc,
-};
+use crate::common::model::FileEntry;
+use crate::common::tool_data::CommonToolData;
+use crate::common::traits::ResultEntry;
+use crate::flc;
 
 #[derive(Default, Clone, Copy)]
 pub struct Info {

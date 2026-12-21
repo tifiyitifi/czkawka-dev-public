@@ -2,11 +2,9 @@ use std::process;
 
 use log::{error, warn};
 
-use crate::{
-    CZKAWKA_VERSION,
-    common::{config_cache_path::get_config_cache_path, model::ToolType},
-    flc,
-};
+use crate::common::config_cache_path::get_config_cache_path;
+use crate::common::model::ToolType;
+use crate::{CZKAWKA_VERSION, flc};
 
 #[derive(Clone, Debug)]
 pub struct CliResult {
@@ -26,6 +24,10 @@ const TOOL_NAME_MAPPING: &[(&str, ToolType)] = &[
     ("empty-files", ToolType::EmptyFiles),
     ("temporary", ToolType::TemporaryFiles),
     ("similar-images", ToolType::SimilarImages),
+    // fork: similar-images-antidupl
+    ("similar-images-antidupl", ToolType::SimilarImagesAntiDupl),
+    // fork: images-with-qr
+    ("images-with-qr", ToolType::ImagesWithQr),
     ("similar-videos", ToolType::SimilarVideos),
     ("same-music", ToolType::SameMusic),
     ("invalid-symlinks", ToolType::InvalidSymlinks),
@@ -37,10 +39,7 @@ const TOOL_NAME_MAPPING: &[(&str, ToolType)] = &[
 ];
 
 fn tool_type_from_cli_name(name: &str) -> Option<ToolType> {
-    TOOL_NAME_MAPPING
-        .iter()
-        .find(|(candidate, _)| *candidate == name)
-        .map(|(_, tool)| *tool)
+    TOOL_NAME_MAPPING.iter().find(|(candidate, _)| *candidate == name).map(|(_, tool)| *tool)
 }
 
 enum ExpectedArgs {
@@ -58,9 +57,7 @@ enum ExpectedArgs {
 pub fn process_cli_args(app_display: &str, app_exec: &str, args: Vec<String>) -> Option<CliResult> {
     if ["--help", "-h"].iter().any(|&arg| args.contains(&arg.to_string())) {
         println!("{app_display}");
-        println!(
-            "{app_display} allows you to specify folders to search for files via the CLI, and also to exclude or reference folders."
-        );
+        println!("{app_display} allows you to specify folders to search for files via the CLI, and also to exclude or reference folders.");
         println!("If used, it will automatically apply the last preset and load its options.");
         println!("Running the app without arguments will launch the {app_display} with default or saved options.");
         println!("Usage: {app_exec} [OPTIONS] [FOLDERS...]");
@@ -70,11 +67,7 @@ pub fn process_cli_args(app_display: &str, app_exec: &str, args: Vec<String>) ->
         println!("  -r FOLDER, --referenced FOLDER   Include a folder and set it as referenced");
         println!(
             "  -t TOOL, --tool TOOL  Select the active tool. One of: {}",
-            TOOL_NAME_MAPPING
-                .iter()
-                .map(|(name, _)| *name)
-                .collect::<Vec<_>>()
-                .join(", ")
+            TOOL_NAME_MAPPING.iter().map(|(name, _)| *name).collect::<Vec<_>>().join(", ")
         );
         println!("  -p NUMBER, --preset NUMBER       Select which settings preset to load");
         println!("  -s, --scan            Automatically start a scan on launch");
@@ -115,7 +108,7 @@ pub fn process_cli_args(app_display: &str, app_exec: &str, args: Vec<String>) ->
     let mut errors = Vec::new();
 
     for arg in args {
-        if arg.starts_with('-') {
+        if arg.starts_with("-") {
             match arg.as_str() {
                 "-e" | "--exclude" => expected_arg = ExpectedArgs::Exclude,
                 "-r" | "--referenced" => expected_arg = ExpectedArgs::Referenced,
@@ -126,10 +119,7 @@ pub fn process_cli_args(app_display: &str, app_exec: &str, args: Vec<String>) ->
                 "-c" | "--cache" => {
                     if let Some(cfg) = get_config_cache_path() {
                         if let Err(e) = open::that(&cfg.cache_folder) {
-                            error!(
-                                "Failed to open cache folder \"{}\": {e}",
-                                cfg.cache_folder.to_string_lossy()
-                            );
+                            error!("Failed to open cache folder \"{}\": {e}", cfg.cache_folder.to_string_lossy());
                             process::exit(1);
                         }
                         process::exit(0);
@@ -140,10 +130,7 @@ pub fn process_cli_args(app_display: &str, app_exec: &str, args: Vec<String>) ->
                 "-C" | "--config" => {
                     if let Some(cfg) = get_config_cache_path() {
                         if let Err(e) = open::that(&cfg.config_folder) {
-                            error!(
-                                "Failed to open config folder \"{}\": {e}",
-                                cfg.config_folder.to_string_lossy()
-                            );
+                            error!("Failed to open config folder \"{}\": {e}", cfg.config_folder.to_string_lossy());
                             process::exit(1);
                         }
                         process::exit(0);
@@ -173,19 +160,14 @@ pub fn process_cli_args(app_display: &str, app_exec: &str, args: Vec<String>) ->
                     }
                     Err(e) => errors.push(e),
                 },
-                ExpectedArgs::Tool => {
-                    if let Some(tool) = tool_type_from_cli_name(&arg) {
-                        cli_result.tool = Some(tool);
-                    } else {
-                        let valid_names = TOOL_NAME_MAPPING
-                            .iter()
-                            .map(|(name, _)| *name)
-                            .collect::<Vec<_>>()
-                            .join(", ");
+                ExpectedArgs::Tool => match tool_type_from_cli_name(&arg) {
+                    Some(tool) => cli_result.tool = Some(tool),
+                    None => {
+                        let valid_names = TOOL_NAME_MAPPING.iter().map(|(name, _)| *name).collect::<Vec<_>>().join(", ");
                         eprintln!("Unknown tool: {arg}. Valid values: {valid_names}");
                         process::exit(1);
                     }
-                }
+                },
                 ExpectedArgs::Preset => match arg.parse::<i32>() {
                     Ok(preset) if preset >= 1 => cli_result.preset = Some(preset),
                     _ => {
@@ -242,8 +224,7 @@ fn check_if_folder_is_valid(folder: &str) -> Result<String, String> {
     if !path.is_dir() {
         return Err(flc!("core_path_not_directory", folder = folder));
     }
-    let canonical_path =
-        dunce::canonicalize(path).map_err(|e| format!("Failed to canonicalize path: {folder}. Error: {e}"))?;
+    let canonical_path = dunce::canonicalize(path).map_err(|e| format!("Failed to canonicalize path: {folder}. Error: {e}"))?;
 
     Ok(canonical_path.to_string_lossy().to_string())
 }
@@ -302,17 +283,10 @@ mod tests {
             "normal_folder",
         ]
         .iter()
-        .map(std::string::ToString::to_string)
+        .map(|s| s.to_string())
         .collect();
         let result = process_cli_args("A", "B", args).expect("TEST");
-        assert_eq!(
-            result.included_items,
-            vec![
-                "/valid/folder".to_string(),
-                "abcd".to_string(),
-                "normal_folder".to_string()
-            ]
-        );
+        assert_eq!(result.included_items, vec!["/valid/folder".to_string(), "abcd".to_string(), "normal_folder".to_string()]);
         assert_eq!(result.excluded_items, vec!["/exclu".to_string()]);
         assert_eq!(result.referenced_items, vec!["/valid/folder".to_string()]);
     }

@@ -1,25 +1,19 @@
-use std::{
-    cell::RefCell,
-    path::Path,
-    rc::Rc,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, AtomicU64, Ordering},
-    },
-    thread,
-};
+use std::cell::RefCell;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::thread;
 
-use czkawka_core::{
-    common::image::{ImgResizeOptions, load_image_from_path, resize_image_exact},
-    re_exported::ResizeFilter,
-};
-use log::error;
+use czkawka_core::common::image::{ImgResizeOptions, load_image_from_path, resize_image_exact};
+use czkawka_core::re_exported::ResizeFilter;
+use log::{error, info};
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
-use crate::{
-    ActiveTab, Callabler, CompareImageData, GuiState, MainWindow, SingleMainListModel, common::StrDataSimilarImages,
-    connect_row_selection::checker::change_number_of_enabled_items, shared_models::SharedModels,
-};
+use crate::common::StrDataSimilarImages;
+use crate::connect_row_selection::checker::change_number_of_enabled_items;
+use crate::shared_models::SharedModels;
+use crate::{ActiveTab, AntiDuplState, Callabler, CompareImageData, GuiState, MainWindow, SingleMainListModel};
 
 thread_local! {
     static CANCEL_TOKEN: RefCell<Arc<AtomicBool>> =
@@ -43,6 +37,19 @@ thread_local! {
 
 fn next_diff_gen() -> (Arc<AtomicU64>, u64) {
     DIFF_GENERATION.with(|g| {
+        let arc = g.borrow().clone();
+        let gen_val = arc.fetch_add(1, Ordering::Relaxed) + 1;
+        (arc, gen_val)
+    })
+}
+
+thread_local! {
+    static GROUP_GENERATION: RefCell<Arc<AtomicU64>> =
+        RefCell::new(Arc::new(AtomicU64::new(0)));
+}
+
+fn next_group_gen() -> (Arc<AtomicU64>, u64) {
+    GROUP_GENERATION.with(|g| {
         let arc = g.borrow().clone();
         let gen_val = arc.fetch_add(1, Ordering::Relaxed) + 1;
         (arc, gen_val)
@@ -84,7 +91,9 @@ struct RawCompareItem {
     flat_idx: i32,
 }
 
-pub(crate) fn connect_compare(app: &MainWindow, _shared_models: Arc<std::sync::Mutex<SharedModels>>) {
+pub(crate) fn connect_compare(app: &MainWindow, shared_models: &Arc<std::sync::Mutex<SharedModels>>) {
+    // fork: similar-images-antidupl
+    crate::features::similar_images_antidupl::compare::set_shared_models(Arc::clone(shared_models));
     connect_compare_open(app);
     connect_compare_set_left(app);
     connect_compare_set_right(app);
@@ -100,7 +109,7 @@ fn connect_compare_open(app: &MainWindow) {
     let a = app.as_weak();
     app.global::<Callabler>().on_compare_open(move || {
         let app = a.upgrade().expect("Failed to upgrade app");
-        let model = app.get_similar_images_model();
+        let model = get_compare_model(&app);
         if model.row_count() == 0 {
             return;
         }
@@ -122,11 +131,7 @@ fn connect_compare_set_left(app: &MainWindow) {
         if idx >= images.row_count() {
             return;
         }
-        let path = images
-            .row_data(idx)
-            .expect("compare_idx must be a valid index into compare_images")
-            .path
-            .to_string();
+        let path = images.row_data(idx).expect("compare_idx must be a valid index into compare_images").path.to_string();
         gui_state.set_compare_left_idx(idx as i32);
         gui_state.set_compare_diff_image(slint::Image::default());
         if let Some(img) = load_full_image(&path) {
@@ -148,11 +153,7 @@ fn connect_compare_set_right(app: &MainWindow) {
         if idx >= images.row_count() {
             return;
         }
-        let path = images
-            .row_data(idx)
-            .expect("compare_idx must be a valid index into compare_images")
-            .path
-            .to_string();
+        let path = images.row_data(idx).expect("compare_idx must be a valid index into compare_images").path.to_string();
         gui_state.set_compare_right_idx(idx as i32);
         gui_state.set_compare_diff_image(slint::Image::default());
         if let Some(img) = load_full_image(&path) {
@@ -163,41 +164,35 @@ fn connect_compare_set_right(app: &MainWindow) {
 
 fn connect_compare_toggle_checkbox(app: &MainWindow) {
     let a = app.as_weak();
-    app.global::<Callabler>()
-        .on_compare_toggle_checkbox(move |compare_idx| {
-            let app = a.upgrade().expect("Failed to upgrade app");
-            let gui_state = app.global::<GuiState>();
-            let compare_idx = compare_idx as usize;
-            let images_model = gui_state.get_compare_images();
+    app.global::<Callabler>().on_compare_toggle_checkbox(move |compare_idx| {
+        let app = a.upgrade().expect("Failed to upgrade app");
+        let gui_state = app.global::<GuiState>();
+        let compare_idx = compare_idx as usize;
+        let images_model = gui_state.get_compare_images();
 
-            if compare_idx >= images_model.row_count() {
-                return;
-            }
+        if compare_idx >= images_model.row_count() {
+            return;
+        }
 
-            let item = images_model
-                .row_data(compare_idx)
-                .expect("compare_idx must be a valid index into compare_images");
-            let flat_idx = item.flat_idx as usize;
-            let new_checked = !item.checked;
+        let item = images_model.row_data(compare_idx).expect("compare_idx must be a valid index into compare_images");
+        let flat_idx = item.flat_idx as usize;
+        let new_checked = !item.checked;
 
-            let main_model = app.get_similar_images_model();
-            let mut main_row = main_model.row_data(flat_idx).unwrap_or_else(|| {
-                panic!(
-                    "flat_idx={flat_idx} out of bounds in similar_images_model (row_count={})",
-                    main_model.row_count()
-                )
-            });
-            let old_main_checked = main_row.checked;
-            main_row.checked = new_checked;
-            main_model.set_row_data(flat_idx, main_row);
+        let main_model = get_compare_model(&app);
+        let mut main_row = main_model
+            .row_data(flat_idx)
+            .unwrap_or_else(|| panic!("flat_idx={flat_idx} out of bounds in similar_images_model (row_count={})", main_model.row_count()));
+        let old_main_checked = main_row.checked;
+        main_row.checked = new_checked;
+        main_model.set_row_data(flat_idx, main_row);
 
-            if old_main_checked != new_checked {
-                let delta: i64 = if new_checked { 1 } else { -1 };
-                change_number_of_enabled_items(&app, ActiveTab::SimilarImages, delta);
-            }
+        if old_main_checked != new_checked {
+            let delta: i64 = if new_checked { 1 } else { -1 };
+            change_number_of_enabled_items(&app, app.global::<GuiState>().get_active_tab(), delta);
+        }
 
-            update_compare_checked(&gui_state, compare_idx, new_checked);
-        });
+        update_compare_checked(&gui_state, compare_idx, new_checked);
+    });
 }
 
 fn connect_compare_next_group(app: &MainWindow) {
@@ -205,7 +200,7 @@ fn connect_compare_next_group(app: &MainWindow) {
     app.global::<Callabler>().on_compare_next_group(move || {
         let app = a.upgrade().expect("Failed to upgrade app");
         let gui_state = app.global::<GuiState>();
-        let model = app.get_similar_images_model();
+        let model = get_compare_model(&app);
         let current = gui_state.get_compare_current_group_header_flat_idx() as usize;
         if let Some(next) = find_adjacent_group_header(&model, current, true) {
             open_group(&app, next);
@@ -218,7 +213,7 @@ fn connect_compare_prev_group(app: &MainWindow) {
     app.global::<Callabler>().on_compare_prev_group(move || {
         let app = a.upgrade().expect("Failed to upgrade app");
         let gui_state = app.global::<GuiState>();
-        let model = app.get_similar_images_model();
+        let model = get_compare_model(&app);
         let current = gui_state.get_compare_current_group_header_flat_idx() as usize;
         if let Some(prev) = find_adjacent_group_header(&model, current, false) {
             open_group(&app, prev);
@@ -230,6 +225,7 @@ fn connect_compare_swap(app: &MainWindow) {
     let a = app.as_weak();
     app.global::<Callabler>().on_compare_swap(move || {
         let app = a.upgrade().expect("Failed to upgrade app");
+        crate::features::similar_images_antidupl::compare::cancel_loading(&app);
         let gui_state = app.global::<GuiState>();
         let left_idx = gui_state.get_compare_left_idx();
         let right_idx = gui_state.get_compare_right_idx();
@@ -240,6 +236,9 @@ fn connect_compare_swap(app: &MainWindow) {
         gui_state.set_compare_left_image(right_image);
         gui_state.set_compare_right_image(left_image);
         gui_state.set_compare_diff_image(slint::Image::default());
+        if gui_state.get_active_tab() == ActiveTab::SimilarImagesAntiDupl && left_idx != right_idx {
+            crate::features::similar_images_antidupl::compare::request_pair(&app, right_idx, left_idx);
+        }
     });
 }
 
@@ -252,32 +251,28 @@ fn connect_compare_cancel_load(app: &MainWindow) {
     });
 }
 
+// -1 is the "no pair selected yet" state of the compare page, not an index into the image model.
+fn valid_compare_indices(left: i32, right: i32) -> Option<(usize, usize)> {
+    (left >= 0 && right >= 0).then_some((left as usize, right as usize))
+}
+
 fn connect_compare_compute_diff(app: &MainWindow) {
     let a = app.as_weak();
     app.global::<Callabler>().on_compare_compute_diff(move || {
         let app = a.upgrade().expect("Failed to upgrade app");
         let gui_state = app.global::<GuiState>();
 
-        let left_idx = gui_state.get_compare_left_idx() as usize;
-        let right_idx = gui_state.get_compare_right_idx() as usize;
+        let Some((left_idx, right_idx)) = valid_compare_indices(gui_state.get_compare_left_idx(), gui_state.get_compare_right_idx()) else {
+            return;
+        };
         let images = gui_state.get_compare_images();
 
         let left_path = images.row_data(left_idx).map_or_else(
-            || {
-                panic!(
-                    "compare_left_idx={left_idx} out of bounds (row_count={})",
-                    images.row_count()
-                )
-            },
+            || panic!("compare_left_idx={left_idx} out of bounds (row_count={})", images.row_count()),
             |d| d.path.to_string(),
         );
         let right_path = images.row_data(right_idx).map_or_else(
-            || {
-                panic!(
-                    "compare_right_idx={right_idx} out of bounds (row_count={})",
-                    images.row_count()
-                )
-            },
+            || panic!("compare_right_idx={right_idx} out of bounds (row_count={})", images.row_count()),
             |d| d.path.to_string(),
         );
 
@@ -306,8 +301,46 @@ fn connect_compare_compute_diff(app: &MainWindow) {
     });
 }
 
+pub(crate) fn open_compare_for_row(app: &MainWindow, row_idx: usize) {
+    let model = get_compare_model(app);
+    if model.row_count() == 0 {
+        return;
+    }
+    // fork: similar-images-antidupl - a double-click opens the all-groups overview.
+    if app.global::<GuiState>().get_active_tab() == ActiveTab::SimilarImagesAntiDupl {
+        app.global::<AntiDuplState>().set_compare_groups_view(true);
+    }
+    let mut header_idx = 0;
+    for index in (0..=row_idx.min(model.row_count().saturating_sub(1))).rev() {
+        if model.row_data(index).is_some_and(|row| row.header_row) {
+            header_idx = index;
+            break;
+        }
+    }
+    open_group(app, header_idx);
+}
+
+fn get_compare_model(app: &MainWindow) -> ModelRc<SingleMainListModel> {
+    // fork: similar-images-antidupl
+    if app.global::<GuiState>().get_active_tab() == ActiveTab::SimilarImagesAntiDupl {
+        app.get_similar_images_antidupl_model()
+    } else {
+        app.get_similar_images_model()
+    }
+}
+
+pub(crate) fn open_compare_group(app: &MainWindow, header_idx: usize) {
+    open_group(app, header_idx);
+}
+
 fn open_group(app: &MainWindow, header_idx: usize) {
-    let model = app.get_similar_images_model();
+    // fork: similar-images-antidupl
+    if app.global::<GuiState>().get_active_tab() == ActiveTab::SimilarImagesAntiDupl {
+        crate::features::similar_images_antidupl::compare::open_group(app, header_idx);
+        return;
+    }
+
+    let model = get_compare_model(app);
     let gui_state = app.global::<GuiState>();
 
     let data_indices = collect_group_data_indices(&model, header_idx);
@@ -320,16 +353,9 @@ fn open_group(app: &MainWindow, header_idx: usize) {
     let rows: Vec<(usize, Vec<String>)> = data_indices
         .iter()
         .map(|&flat_idx| {
-            let row = model
-                .row_data(flat_idx)
-                .expect("data_indices must contain valid model indices");
+            let row = model.row_data(flat_idx).expect("data_indices must contain valid model indices");
             let strs: Vec<String> = (0..row.val_str.row_count())
-                .map(|i| {
-                    row.val_str
-                        .row_data(i)
-                        .map(|s| s.to_string())
-                        .expect("SimilarImages row must have enough columns")
-                })
+                .map(|i| row.val_str.row_data(i).map(|s| s.to_string()).expect("SimilarImages row must have enough columns"))
                 .collect();
             (flat_idx, strs)
         })
@@ -349,6 +375,8 @@ fn open_group(app: &MainWindow, header_idx: usize) {
     gui_state.set_compare_cancelling(false);
     gui_state.set_compare_visible(true);
 
+    request_cancel();
+    let (gen_counter, gen_val) = next_group_gen();
     let cancel = new_cancel_token();
     let weak = app.as_weak();
 
@@ -358,8 +386,12 @@ fn open_group(app: &MainWindow, header_idx: usize) {
         for (i, (flat_idx, strs)) in rows.iter().enumerate() {
             if cancel.load(Ordering::Relaxed) {
                 let weak_c = weak.clone();
+                let gen_c = Arc::clone(&gen_counter);
                 weak_c
                     .upgrade_in_event_loop(move |app| {
+                        if gen_c.load(Ordering::Relaxed) != gen_val {
+                            return;
+                        }
                         let gs = app.global::<GuiState>();
                         gs.set_compare_loading(false);
                         gs.set_compare_cancelling(false);
@@ -406,9 +438,12 @@ fn open_group(app: &MainWindow, header_idx: usize) {
 
             let current = i as i32 + 1;
             let weak_c = weak.clone();
+            let gen_c = Arc::clone(&gen_counter);
             weak_c
                 .upgrade_in_event_loop(move |app| {
-                    app.global::<GuiState>().set_compare_loading_current(current);
+                    if gen_c.load(Ordering::Relaxed) == gen_val {
+                        app.global::<GuiState>().set_compare_loading_current(current);
+                    }
                 })
                 .expect("Failed to upgrade app :(");
         }
@@ -417,7 +452,11 @@ fn open_group(app: &MainWindow, header_idx: usize) {
         let right_idx_slint = (raw_items.len() as i32 - 1).min(1);
 
         if cancel.load(Ordering::Relaxed) {
+            let gen_c = Arc::clone(&gen_counter);
             weak.upgrade_in_event_loop(move |app| {
+                if gen_c.load(Ordering::Relaxed) != gen_val {
+                    return;
+                }
                 let gs = app.global::<GuiState>();
                 gs.set_compare_loading(false);
                 gs.set_compare_cancelling(false);
@@ -439,23 +478,22 @@ fn open_group(app: &MainWindow, header_idx: usize) {
         let left_raw = load_raw_full_image(&left_path);
         let right_raw = load_raw_full_image(&right_path);
 
+        let gen_c = Arc::clone(&gen_counter);
         weak.upgrade_in_event_loop(move |app| {
+            if gen_c.load(Ordering::Relaxed) != gen_val {
+                return;
+            }
             let gui_state = app.global::<GuiState>();
 
-            let main_model = app.get_similar_images_model();
+            let main_model = get_compare_model(&app);
             let compare_data: Vec<CompareImageData> = raw_items
                 .into_iter()
                 .map(|r| {
                     let current_checked = main_model
                         .row_data(r.flat_idx as usize)
-                        .unwrap_or_else(|| {
-                            panic!(
-                                "flat_idx={} out of bounds in similar_images_model (row_count={})",
-                                r.flat_idx,
-                                main_model.row_count()
-                            )
-                        })
+                        .unwrap_or_else(|| panic!("flat_idx={} out of bounds in similar_images_model (row_count={})", r.flat_idx, main_model.row_count()))
                         .checked;
+                    let quality = crate::features::similar_images_antidupl::quality::get(std::path::Path::new(&r.path));
                     CompareImageData {
                         path: r.path.into(),
                         dir: r.dir.into(),
@@ -464,6 +502,8 @@ fn open_group(app: &MainWindow, header_idx: usize) {
                         resolution: r.resolution.into(),
                         modification_date: r.modification_date.into(),
                         similarity: r.similarity.into(),
+                        blockiness: crate::features::similar_images_antidupl::quality::format_blockiness(quality).into(),
+                        blurring: crate::features::similar_images_antidupl::quality::format_blurring(quality).into(),
                         checked: current_checked,
                         thumbnail: r.thumbnail.into_slint_image(),
                         flat_idx: r.flat_idx,
@@ -489,15 +529,61 @@ fn open_group(app: &MainWindow, header_idx: usize) {
     });
 }
 
+// fork: similar-images-antidupl
+pub(crate) fn set_compare_pair(app: &MainWindow, left: i32, right: i32) {
+    let gui_state = app.global::<GuiState>();
+    let images = gui_state.get_compare_images();
+    let left = left.max(0) as usize;
+    let right = right.max(0) as usize;
+    if left == right || left >= images.row_count() || right >= images.row_count() {
+        return;
+    }
+
+    let left_idx = left as i32;
+    let right_idx = right as i32;
+    gui_state.set_compare_left_idx(left_idx);
+    gui_state.set_compare_right_idx(right_idx);
+    gui_state.set_compare_diff_image(slint::Image::default());
+
+    // fork: similar-images-antidupl - one latest-request-wins loader for the page.
+    crate::features::similar_images_antidupl::compare::request_pair(app, left_idx, right_idx);
+}
+
+// fork: similar-images-antidupl
+pub(crate) fn close_compare(app: &MainWindow) {
+    request_cancel();
+    crate::features::similar_images_antidupl::compare::cancel_loading(app);
+    let gui_state = app.global::<GuiState>();
+    gui_state.set_compare_visible(false);
+    gui_state.set_compare_loading(false);
+    gui_state.set_compare_cancelling(false);
+}
+
+// fork: similar-images-antidupl
+pub(crate) fn reopen_after_action(app: &MainWindow, preferred_path: Option<&Path>, fallback_header: usize) {
+    let gui_state = app.global::<GuiState>();
+    if !gui_state.get_compare_visible() {
+        return;
+    }
+
+    let model = get_compare_model(app);
+    let header = preferred_path
+        .and_then(|path| find_group_header_for_path(&model, path))
+        .or_else(|| find_group_header_at_or_after(&model, fallback_header));
+    info!("AntiDupl reopen after action: header={header:?} rows={} preferred={preferred_path:?}", model.row_count());
+    match header {
+        Some(header) => open_group(app, header),
+        None => gui_state.set_compare_visible(false),
+    }
+}
+
 fn update_compare_checked(gui_state: &GuiState, compare_idx: usize, new_checked: bool) {
     let images_model = gui_state.get_compare_images();
     let vec_model = images_model
         .as_any()
         .downcast_ref::<VecModel<CompareImageData>>()
         .expect("compare_images is always a VecModel<CompareImageData>");
-    let mut item = vec_model
-        .row_data(compare_idx)
-        .expect("compare_idx must be a valid index into compare_images");
+    let mut item = vec_model.row_data(compare_idx).expect("compare_idx must be a valid index into compare_images");
     item.checked = new_checked;
     vec_model.set_row_data(compare_idx, item);
 }
@@ -505,9 +591,7 @@ fn update_compare_checked(gui_state: &GuiState, compare_idx: usize, new_checked:
 fn collect_group_data_indices(model: &ModelRc<SingleMainListModel>, header_idx: usize) -> Vec<usize> {
     let count = model.row_count();
     let mut indices = Vec::new();
-    let h = model
-        .row_data(header_idx)
-        .expect("header_idx must be a valid model row index");
+    let h = model.row_data(header_idx).expect("header_idx must be a valid model row index");
     if h.header_row && h.filled_header_row {
         indices.push(header_idx);
     }
@@ -526,35 +610,18 @@ fn collect_group_data_indices(model: &ModelRc<SingleMainListModel>, header_idx: 
 }
 
 fn find_group_header_for_current_selection(model: &ModelRc<SingleMainListModel>) -> usize {
-    if let Some(sel_idx) = model
-        .iter()
-        .enumerate()
-        .find(|(_, r)| r.focused_row && !r.header_row)
-        .map(|(i, _)| i)
-    {
+    if let Some(sel_idx) = model.iter().enumerate().find(|(_, r)| r.focused_row && !r.header_row).map(|(i, _)| i) {
         for i in (0..=sel_idx).rev() {
-            if model
-                .row_data(i)
-                .expect("i is within sel_idx bounds which is within row_count")
-                .header_row
-            {
+            if model.row_data(i).expect("i is within sel_idx bounds which is within row_count").header_row {
                 return i;
             }
         }
     }
 
-    model
-        .iter()
-        .enumerate()
-        .find(|(_, r)| r.header_row)
-        .map_or(0, |(i, _)| i)
+    model.iter().enumerate().find(|(_, r)| r.header_row).map_or(0, |(i, _)| i)
 }
 
-fn find_adjacent_group_header(
-    model: &ModelRc<SingleMainListModel>,
-    current_header_idx: usize,
-    forward: bool,
-) -> Option<usize> {
+fn find_adjacent_group_header(model: &ModelRc<SingleMainListModel>, current_header_idx: usize, forward: bool) -> Option<usize> {
     let count = model.row_count();
     if forward {
         for i in (current_header_idx + 1)..count {
@@ -570,6 +637,34 @@ fn find_adjacent_group_header(
         }
     }
     None
+}
+
+// fork: similar-images-antidupl
+fn find_group_header_for_path(model: &ModelRc<SingleMainListModel>, path: &Path) -> Option<usize> {
+    let mut header = 0;
+    for index in 0..model.row_count() {
+        let row = model.row_data(index).expect("index is within row_count bounds");
+        if row.header_row {
+            header = index;
+            continue;
+        }
+        if row_path(&row).as_deref() == Some(path) {
+            return Some(header);
+        }
+    }
+    None
+}
+
+// fork: similar-images-antidupl
+fn find_group_header_at_or_after(model: &ModelRc<SingleMainListModel>, header_idx: usize) -> Option<usize> {
+    (header_idx..model.row_count()).find(|index| model.row_data(*index).expect("index is within row_count bounds").header_row)
+}
+
+// fork: similar-images-antidupl
+fn row_path(row: &SingleMainListModel) -> Option<PathBuf> {
+    let dir = row.val_str.row_data(StrDataSimilarImages::Path as usize)?.to_string();
+    let name = row.val_str.row_data(StrDataSimilarImages::Name as usize)?.to_string();
+    Some(Path::new(&dir).join(name))
 }
 
 fn load_raw_thumbnail(path: &str) -> RawPixels {
@@ -612,20 +707,17 @@ fn load_full_image(path: &str) -> Option<slint::Image> {
 }
 
 fn compute_diff_image(left_path: &str, right_path: &str) -> Option<RawPixels> {
-    let resize_opts = Some(ImgResizeOptions {
-        max_width: 1200,
-        max_height: 900,
-    });
+    let resize_opts = Some(ImgResizeOptions { max_width: 1200, max_height: 900 });
 
     let left = load_image_from_path(left_path, resize_opts).ok()?.image;
     let right = load_image_from_path(right_path, resize_opts).ok()?.image;
 
     let (w, h) = (left.width(), left.height());
 
-    let right = if (right.width(), right.height()) == (w, h) {
-        right
-    } else {
+    let right = if (right.width(), right.height()) != (w, h) {
         resize_image_exact(&right, w, h, ResizeFilter::Lanczos3)
+    } else {
+        right
     };
 
     assert_eq!((left.width(), left.height()), (right.width(), right.height()));
@@ -646,21 +738,22 @@ fn compute_diff_image(left_path: &str, right_path: &str) -> Option<RawPixels> {
         data.extend_from_slice(&[val, val, val, 255]);
     }
 
-    Some(RawPixels {
-        data,
-        width: w,
-        height: h,
-    })
+    Some(RawPixels { data, width: w, height: h })
 }
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
     use std::rc::Rc;
 
-    use slint::{ModelRc, VecModel};
+    use slint::{ModelRc, SharedString, VecModel};
 
-    use super::{collect_group_data_indices, find_adjacent_group_header, find_group_header_for_current_selection};
+    use super::{
+        collect_group_data_indices, find_adjacent_group_header, find_group_header_at_or_after, find_group_header_for_current_selection, find_group_header_for_path,
+        valid_compare_indices,
+    };
     use crate::SingleMainListModel;
+    use crate::common::StrDataSimilarImages;
 
     fn row(header: bool, filled: bool, selected: bool) -> SingleMainListModel {
         SingleMainListModel {
@@ -671,35 +764,40 @@ mod tests {
         }
     }
 
+    fn data_row(dir: &str, name: &str) -> SingleMainListModel {
+        let mut strings = vec![SharedString::default(); 6];
+        strings[StrDataSimilarImages::Name as usize] = name.into();
+        strings[StrDataSimilarImages::Path as usize] = dir.into();
+        SingleMainListModel {
+            val_str: Rc::new(VecModel::from(strings)).into(),
+            ..Default::default()
+        }
+    }
+
     fn make_model(rows: Vec<SingleMainListModel>) -> ModelRc<SingleMainListModel> {
         Rc::new(VecModel::from(rows)).into()
     }
 
     #[test]
+    fn a_pair_index_must_be_selected_on_both_sides() {
+        assert_eq!(valid_compare_indices(0, 1), Some((0, 1)));
+        assert_eq!(valid_compare_indices(-1, 1), None);
+        assert_eq!(valid_compare_indices(1, -1), None);
+        assert_eq!(valid_compare_indices(-1, -1), None);
+    }
+
+    #[test]
     fn test_collect_group_data_indices() {
         // [H*] [D] [D] | filled header → all 3 included
-        let model = make_model(vec![
-            row(true, true, false),
-            row(false, false, false),
-            row(false, false, false),
-        ]);
+        let model = make_model(vec![row(true, true, false), row(false, false, false), row(false, false, false)]);
         assert_eq!(collect_group_data_indices(&model, 0), vec![0, 1, 2]);
 
         // unfilled header → only data rows
-        let model = make_model(vec![
-            row(true, false, false),
-            row(false, false, false),
-            row(false, false, false),
-        ]);
+        let model = make_model(vec![row(true, false, false), row(false, false, false), row(false, false, false)]);
         assert_eq!(collect_group_data_indices(&model, 0), vec![1, 2]);
 
         // two groups: first group stops at second header
-        let model = make_model(vec![
-            row(true, true, false),
-            row(false, false, false),
-            row(true, true, false),
-            row(false, false, false),
-        ]);
+        let model = make_model(vec![row(true, true, false), row(false, false, false), row(true, true, false), row(false, false, false)]);
         assert_eq!(collect_group_data_indices(&model, 0), vec![0, 1]);
         assert_eq!(collect_group_data_indices(&model, 2), vec![2, 3]);
     }
@@ -727,6 +825,37 @@ mod tests {
             row(false, false, true), // selected
         ]);
         assert_eq!(find_group_header_for_current_selection(&model), 2);
+    }
+
+    #[test]
+    fn test_find_group_header_for_path() {
+        let model = make_model(vec![
+            row(true, false, false),  // 0
+            data_row("one", "a.jpg"), // 1
+            data_row("one", "b.jpg"), // 2
+            row(true, false, false),  // 3
+            data_row("two", "c.jpg"), // 4
+        ]);
+
+        assert_eq!(find_group_header_for_path(&model, &Path::new("one").join("b.jpg")), Some(0));
+        assert_eq!(find_group_header_for_path(&model, &Path::new("two").join("c.jpg")), Some(3));
+        assert_eq!(find_group_header_for_path(&model, &Path::new("two").join("missing.jpg")), None);
+    }
+
+    #[test]
+    fn test_find_group_header_at_or_after() {
+        let model = make_model(vec![
+            row(true, false, false),  // 0
+            row(false, false, false), // 1
+            row(true, false, false),  // 2
+            row(false, false, false), // 3
+            row(true, false, false),  // 4
+        ]);
+
+        assert_eq!(find_group_header_at_or_after(&model, 0), Some(0));
+        assert_eq!(find_group_header_at_or_after(&model, 1), Some(2));
+        assert_eq!(find_group_header_at_or_after(&model, 4), Some(4));
+        assert_eq!(find_group_header_at_or_after(&model, 5), None);
     }
 
     #[test]

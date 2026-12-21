@@ -1,8 +1,8 @@
-import { HorizontalBox, LineEdit, Palette, VerticalBox } from "std-widgets.slint";
+import { Button, HorizontalBox, LineEdit, Palette, VerticalBox } from "std-widgets.slint";
 import { FontSizes } from "globals/fonts.slint";
 import { LeftSidePanel } from "screens/left_side_panel.slint";
 import { MainList } from "screens/main_lists.slint";
-import { ActiveTab, PopupRequest, ProgressToSend, SingleMainListModel } from "globals/common.slint";
+import { ActiveTab, BottomPanelVisibility, PopupRequest, ProgressToSend, SingleMainListModel } from "globals/common.slint";
 import { ActionButtons } from "screens/action_buttons.slint";
 import { Progress } from "screens/progress.slint";
 import { Settings } from "globals/settings.slint";
@@ -12,9 +12,7 @@ import { GuiState } from "globals/gui_state.slint";
 import { Preview } from "components/preview.slint";
 import { DiskUsageView } from "screens/disk_usage.slint";
 import { DiskUsageState } from "globals/disk_usage_state.slint";
-import { FileSearchView } from "screens/file_search.slint";
-import { FileSearchState } from "globals/file_search_state.slint";
-import { PanelSplitter } from "components/panel_splitter.slint";
+import { PanelSplitter, RowPanelSplitter } from "components/panel_splitter.slint";
 import { PopupNewDirectories } from "popups/popup_new_directories.slint";
 import { PopupDelete } from "popups/popup_delete.slint";
 import { PopupTrash } from "popups/popup_trash.slint";
@@ -35,22 +33,36 @@ import { PopupCleanCache } from "popups/popup_clean_cache.slint";
 import { PopupOtherApps } from "popups/popup_other_apps.slint";
 import { PopupHelp } from "popups/popup_help.slint";
 import { HelpState } from "globals/help_state.slint";
-import { PopupSettings } from "popups/popup_settings.slint";
 import { PopupToolSettings } from "popups/popup_tool_settings.slint";
 import { Translations } from "globals/translations.slint";
 import { ImageCompareOverlay } from "screens/image_compare.slint";
+import { AntiDuplCallabler, AntiDuplState } from "features/similar_images_antidupl/actions.slint";
+import { ThumbnailGridCallabler, ThumbnailGridRow, ThumbnailGridState } from "features/thumbnail_grid/state.slint";
+import { UpdateCallabler, UpdateState, UpdateTexts } from "features/app_update/panel.slint";
 import { ColorPalette } from "globals/color_palette.slint";
+import { PopupRemoveArchiveMembers } from "features/images_with_qr/remove.slint";
+import { PopupShiftMark, ShiftMarkState } from "features/result_selection/shift_mark.slint";
 
-export {Settings, Callabler, GuiState, Translations, Palette, DiskUsageState, FileSearchState, HelpState}
+// fork: thumbnail-grid
+// fork: images-with-qr
+
+export { ThumbnailGridCallabler, ThumbnailGridRow, ThumbnailGridState }
+
+// fork: similar-images-antidupl
+
+export {Settings, Callabler, GuiState, Translations, Palette, DiskUsageState, HelpState, AntiDuplCallabler, AntiDuplState}
+
+// fork: app-update
+export { UpdateCallabler, UpdateState, UpdateTexts }
 
 export component MainWindow inherits Window {
     default-font-size: FontSizes.normal;
 
-    callback scan_stopping(ActiveTab);
-    callback processing_stopping;
+    callback scan_stopping;
     callback scan_starting(ActiveTab);
     callback folder_choose_requested(bool);
     callback file_choose_requested(bool);
+    callback scan_ended(string);
     callback reset_selection(ActiveTab);
     callback initialize_popup_sizes();
     callback processing_ended(string);
@@ -61,6 +73,12 @@ export component MainWindow inherits Window {
     callback show_action_popup(PopupRequest, string); // After setup, we can show popup - Rust -> Slint - string is choosed folder - to avoid having multiple callbacks, string will be empty for things that do not need it
     callback show_rename_single_file_popup(int, string); // Single-row rename, Rust -> Slint - (row_idx, current_name) prefilled into the popup
     callback show_error_popup(string); // Generic error message popup, Rust -> Slint
+    // fork: images-with-qr
+    callback show_archive_removal_popup();
+    // fork: thumbnail-grid
+    callback locate_row(int);
+    // fork: context-menu-help
+    callback show_help_popup();
 
     title <=> Translations.main_window_title_text;
 
@@ -70,11 +88,8 @@ export component MainWindow inherits Window {
     preferred-height: 600px;
     in-out property <string> text_summary_text: "";
     in-out property <bool> stop_requested: false;
-    out property <bool> scanning: GuiState.active_scan.running;
+    in-out property <bool> scanning: false;
     in-out property <bool> processing: false;
-    changed processing => {
-        GuiState.processing_running = root.processing;
-    }
     in-out property <ProgressToSend> progress_datas: {
         current_progress: 15,
         all_progress: 20,
@@ -86,6 +101,10 @@ export component MainWindow inherits Window {
     in-out property <[SingleMainListModel]> empty_files_model: [];
     in-out property <[SingleMainListModel]> temporary_files_model: [];
     in-out property <[SingleMainListModel]> similar_images_model: [];
+    // fork: similar-images-antidupl
+    in-out property <[SingleMainListModel]> similar_images_antidupl_model: [];
+    // fork: images-with-qr
+    in-out property <[SingleMainListModel]> images_with_qr_model: [];
     in-out property <[SingleMainListModel]> similar_videos_model: [];
     in-out property <[SingleMainListModel]> similar_music_model: [];
     in-out property <[SingleMainListModel]> invalid_symlinks_model: [];
@@ -97,31 +116,13 @@ export component MainWindow inherits Window {
 
     VerticalBox {
         HorizontalBox {
-            padding: 0px;
             vertical-stretch: 1.0;
             preferred-height: 300px;
-            LeftSidePanel {
+            left_side_panel := LeftSidePanel {
                 horizontal-stretch: 0.0;
-                duplicate_files_model: root.duplicate_files_model;
-                empty_folder_model: root.empty_folder_model;
-                big_files_model: root.big_files_model;
-                empty_files_model: root.empty_files_model;
-                temporary_files_model: root.temporary_files_model;
-                similar_images_model: root.similar_images_model;
-                similar_videos_model: root.similar_videos_model;
-                similar_music_model: root.similar_music_model;
-                invalid_symlinks_model: root.invalid_symlinks_model;
-                broken_files_model: root.broken_files_model;
-                bad_extensions_model: root.bad_extensions_model;
-                bad_names_model: root.bad_names_model;
-                exif_remover_model: root.exif_remover_model;
-                video_optimizer_model: root.video_optimizer_model;
                 changed_active_tab() => {
                     GuiState.preview_visible = false;
                     main_list.changed_active_tab();
-                }
-                show_settings() => {
-                    settings_popup_window.show_popup();
                 }
                 show_tool_settings() => {
                     tool_settings_popup_window.show_popup();
@@ -154,6 +155,8 @@ export component MainWindow inherits Window {
                         empty_files_model <=> root.empty_files_model;
                         temporary_files_model <=> root.temporary_files_model;
                         similar_images_model <=> root.similar_images_model;
+                        similar_images_antidupl_model <=> root.similar_images_antidupl_model;
+                        images_with_qr_model <=> root.images_with_qr_model;
                         similar_videos_model <=> root.similar_videos_model;
                         similar_music_model <=> root.similar_music_model;
                         invalid_symlinks_model <=> root.invalid_symlinks_model;
@@ -163,6 +166,10 @@ export component MainWindow inherits Window {
                         exif_remover_model <=> root.exif_remover_model;
                         video_optimizer_model <=> root.video_optimizer_model;
 
+                        show_clean_cache_popup() => {
+                            clean_cache_popup_window.show_popup();
+                        }
+
                         show_other_apps_popup() => {
                             other_apps_popup_window.show_popup();
                         }
@@ -170,13 +177,6 @@ export component MainWindow inherits Window {
 
                     DiskUsageView {
                         visible: GuiState.active_tab == ActiveTab.DiskUsage;
-                        x: 0;
-                        width: main_list.width;
-                        height: parent.height;
-                    }
-
-                    FileSearchView {
-                        visible: GuiState.active_tab == ActiveTab.FileSearch;
                         x: 0;
                         width: main_list.width;
                         height: parent.height;
@@ -192,19 +192,47 @@ export component MainWindow inherits Window {
                         }
                     }
 
-                    preview_panel := Preview {
+                    preview_panel := Rectangle {
                         visible: parent.preview_shown;
                         x: parent.width - self.width;
                         width: parent.preview_width;
                         height: parent.height;
-                        source: GuiState.preview_image;
-                        image-fit: ImageFit.contain;
+
+                        VerticalLayout {
+                            HorizontalLayout {
+                                height: 30px;
+                                alignment: end;
+                                padding: 4px;
+                                // fork: thumbnail-grid - jump the results view back to the previewed row
+                                Button {
+                                    visible: GuiState.active_tab == ActiveTab.SimilarImages
+                                        || GuiState.active_tab == ActiveTab.SimilarImagesAntiDupl
+                                        || GuiState.active_tab == ActiveTab.ImagesWithQr;
+                                    text: Translations.preview_locate_text;
+                                    clicked => {
+                                        Callabler.locate_preview();
+                                    }
+                                }
+                                Button {
+                                    text: Translations.preview_close_text;
+                                    clicked => {
+                                        GuiState.preview_visible = false;
+                                        GuiState.preview_image_path = "";
+                                    }
+                                }
+                            }
+                            Preview {
+                                vertical-stretch: 1.0;
+                                source: GuiState.preview_image;
+                                image-fit: ImageFit.contain;
+                            }
+                        }
                     }
                 }
 
                 if root.scanning || root.processing: Progress {
                     horizontal-stretch: 0.0;
-                    progress_datas: root.scanning ? GuiState.active_scan.progress : root.progress_datas;
+                    progress_datas <=> root.progress_datas;
                 }
             }
         }
@@ -216,6 +244,8 @@ export component MainWindow inherits Window {
             empty_files_model <=> root.empty_files_model;
             temporary_files_model <=> root.temporary_files_model;
             similar_images_model <=> root.similar_images_model;
+            similar_images_antidupl_model <=> root.similar_images_antidupl_model;
+            images_with_qr_model <=> root.images_with_qr_model;
             similar_videos_model <=> root.similar_videos_model;
             similar_music_model <=> root.similar_music_model;
             invalid_symlinks_model <=> root.invalid_symlinks_model;
@@ -226,16 +256,12 @@ export component MainWindow inherits Window {
             video_optimizer_model <=> root.video_optimizer_model;
 
             vertical-stretch: 0.0;
-            scanning: root.scanning;
+            scanning <=> root.scanning;
             processing <=> root.processing;
             stop_requested <=> root.stop_requested;
-            scan_stopping(tab) => {
+            scan_stopping => {
                 text_summary_text = Translations.stopping_scan_text;
-                root.scan_stopping(tab);
-            }
-            processing_stopping => {
-                text_summary_text = Translations.stopping_scan_text;
-                root.processing_stopping();
+                root.scan_stopping();
             }
             scan_starting(item) => {
                 text_summary_text = Translations.searching_text;
@@ -267,15 +293,44 @@ export component MainWindow inherits Window {
 
             Text {
                 font-size: FontSizes.normal;
-                text: "Krokiet\n12.0.2";
+                text: "Krokiet\n" + UpdateState.app_version;
                 vertical-alignment: center;
                 horizontal-alignment: center;
+            }
+        }
+
+        // fork: window-layout - keep a saved panel height from overflowing after the window shrinks
+        changed height => {
+            if (root.height / 1px >= 300) {
+                Settings.bottom_panel_height = min(
+                    Settings.bottom_panel_height,
+                    max(Settings.bottom_panel_height_min, root.height / 1px * 0.6),
+                );
+            }
+        }
+
+        if action_buttons.bottom_panel_visibility != BottomPanelVisibility.NotVisible : RowPanelSplitter {
+            min-height: 8px;
+            max-height: 8px;
+            dragged(cursor_y) => {
+                Settings.bottom_panel_height = max(
+                    Settings.bottom_panel_height_min,
+                    min(root.height / 1px * 0.6, (root.height - cursor_y) / 1px - 4px / 1px),
+                );
+            }
+            reset_requested => {
+                Settings.bottom_panel_height = 180;
             }
         }
 
         bottom_panel := BottomPanel {
             bottom_panel_visibility <=> action_buttons.bottom_panel_visibility;
             vertical-stretch: 0.0;
+            visible_height: Settings.bottom_panel_height * 1px;
+            included_width: min(
+                max(220px, left_side_panel.width + content_area.width * (GuiState.preview_visible && GuiState.is_tool_tab_active ? 1 - GuiState.preview_width_ratio : 0.5)),
+                root.width - 220px,
+            );
             folder_choose_requested(included_paths) => {
                 root.folder_choose_requested(included_paths)
             }
@@ -314,6 +369,13 @@ export component MainWindow inherits Window {
     }
 
     delete_popup_window := PopupDelete {
+        height: root.height;
+        width: root.width;
+        x: 0.0; y: 0.0;
+    }
+
+    // fork: images-with-qr
+    archive_removal_popup_window := PopupRemoveArchiveMembers {
         height: root.height;
         width: root.width;
         x: 0.0; y: 0.0;
@@ -368,15 +430,6 @@ export component MainWindow inherits Window {
         y: parent.y + y_offset - self.all_items_height - 5px;
         height: root.height;
         width: root.width;
-    }
-
-    settings_popup_window := PopupSettings {
-        height: root.height;
-        width: root.width;
-        x: 0.0; y: 0.0;
-        show_clean_cache_popup() => {
-            clean_cache_popup_window.show_popup();
-        }
     }
 
     tool_settings_popup_window := PopupToolSettings {
@@ -468,6 +521,39 @@ export component MainWindow inherits Window {
         }
     }
 
+    // fork: result-selection
+    mark_group_popup_window := PopupActionConfirm {
+        height: root.height;
+        width: root.width;
+        x: 0.0; y: 0.0;
+        title_text: Translations.popup_mark_group_title_text;
+        confirmation_text: Translations.popup_mark_group_text;
+
+        action_confirmed => {
+            Callabler.row_mark_group_confirmed();
+        }
+    }
+
+    public function open_mark_group_confirmation() {
+        mark_group_popup_window.show_popup();
+    }
+
+    // fork: result-selection
+    shift_mark_popup_window := PopupShiftMark {
+        height: root.height;
+        width: root.width;
+        x: 0.0; y: 0.0;
+
+        action_confirmed => {
+            Callabler.shift_mark_confirmed(ShiftMarkState.dont_show_again);
+        }
+    }
+
+    public function open_shift_mark_confirmation() {
+        ShiftMarkState.dont_show_again = true;
+        shift_mark_popup_window.show_popup();
+    }
+
     if GuiState.compare_visible: ImageCompareOverlay {
         x: 0;
         y: 0;
@@ -514,6 +600,12 @@ export component MainWindow inherits Window {
         }
 
         init => { fs.focus(); }
+    }
+
+    scan_ended(scan_text) => {
+        text_summary_text = scan_text;
+        root.scanning = false;
+        root.stop_requested = false;
     }
 
     processing_ended(process_text) => {
@@ -570,5 +662,20 @@ export component MainWindow inherits Window {
 
     show_error_popup(message) => {
         error_popup_window.show_popup(message);
+    }
+
+    // fork: context-menu-help
+    show_help_popup => {
+        help_popup_window.show_popup();
+    }
+
+    // fork: images-with-qr
+    show_archive_removal_popup => {
+        archive_removal_popup_window.show_popup();
+    }
+
+    // fork: thumbnail-grid
+    locate_row(idx) => {
+        main_list.locate_row(GuiState.active_tab, idx);
     }
 }

@@ -1,18 +1,13 @@
-use std::{
-    fs,
-    sync::{Arc, atomic::AtomicBool},
-};
+use std::fs;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use tempfile::TempDir;
 
-use crate::{
-    common::{
-        model::{CheckingMethod, HashType},
-        tool_data::CommonData,
-        traits::Search,
-    },
-    tools::duplicate::{DuplicateFinder, DuplicateFinderParameters},
-};
+use crate::common::model::{CheckingMethod, HashType};
+use crate::common::tool_data::CommonData;
+use crate::common::traits::Search;
+use crate::tools::duplicate::{DuplicateFinder, DuplicateFinderParameters};
 
 #[test]
 fn test_find_duplicates_by_hash() {
@@ -37,10 +32,7 @@ fn test_find_duplicates_by_hash() {
 
     let info = finder.get_information();
     assert_eq!(info.number_of_groups_by_hash, 1, "Should find 1 group of duplicates");
-    assert_eq!(
-        info.number_of_duplicated_files_by_hash, 1,
-        "Should find 1 duplicate file"
-    );
+    assert_eq!(info.number_of_duplicated_files_by_hash, 1, "Should find 1 duplicate file");
 }
 
 #[test]
@@ -66,10 +58,7 @@ fn test_find_duplicates_by_size() {
 
     let info = finder.get_information();
     assert_eq!(info.number_of_groups_by_size, 1, "Should find 1 group by size");
-    assert_eq!(
-        info.number_of_duplicated_files_by_size, 1,
-        "Should find 1 duplicate by size"
-    );
+    assert_eq!(info.number_of_duplicated_files_by_size, 1, "Should find 1 duplicate by size");
 }
 
 #[test]
@@ -99,10 +88,7 @@ fn test_find_duplicates_by_name() {
 
     let info = finder.get_information();
     assert_eq!(info.number_of_groups_by_name, 1, "Should find 1 group by name");
-    assert_eq!(
-        info.number_of_duplicated_files_by_name, 1,
-        "Should find 1 duplicate by name"
-    );
+    assert_eq!(info.number_of_duplicated_files_by_name, 1, "Should find 1 duplicate by name");
 }
 
 #[test]
@@ -152,8 +138,33 @@ fn test_lost_space_calculation() {
     finder.search(&stop_flag, None);
 
     let info = finder.get_information();
-    assert_eq!(
-        info.lost_space_by_hash, 200,
-        "Should calculate 200 bytes lost space (2 duplicate files * 100 bytes)"
-    );
+    assert_eq!(info.lost_space_by_hash, 200, "Should calculate 200 bytes lost space (2 duplicate files * 100 bytes)");
+}
+
+#[test]
+fn saved_results_restore_the_duplicate_groups() {
+    let temp_dir = TempDir::new().unwrap();
+    let first = temp_dir.path().join("first");
+    let second = temp_dir.path().join("second");
+    fs::create_dir_all(&first).unwrap();
+    fs::create_dir_all(&second).unwrap();
+    fs::write(first.join("same.txt"), b"1234567890").unwrap();
+    fs::write(second.join("same.txt"), b"1234567890").unwrap();
+    fs::write(first.join("other.txt"), b"abcdefghij").unwrap();
+    fs::write(second.join("other.txt"), b"abcdefghij").unwrap();
+
+    for method in [CheckingMethod::Hash, CheckingMethod::Size, CheckingMethod::SizeName, CheckingMethod::Name] {
+        let params = DuplicateFinderParameters::new(method, HashType::Blake3, false, 0, 0, true);
+        let mut finder = DuplicateFinder::new(params.clone());
+        finder.set_included_paths(vec![temp_dir.path().to_path_buf()]);
+        finder.set_recursive_search(true);
+        finder.set_minimal_file_size(0);
+        finder.set_use_cache(false);
+        finder.search(&Arc::new(AtomicBool::new(false)), None);
+
+        let saved = finder.saved_results();
+        assert!(!saved.groups.is_empty(), "expected groups for {method:?}");
+        let restored = DuplicateFinder::from_saved_results(params, saved.clone());
+        assert_eq!(restored.saved_results().groups.len(), saved.groups.len(), "roundtrip for {method:?}");
+    }
 }

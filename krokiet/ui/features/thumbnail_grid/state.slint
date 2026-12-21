@@ -1,0 +1,74 @@
+export struct ThumbnailGridRow {
+    header: bool,
+    text: string,
+    // fork: thumbnail-grid - second header line, used by the QR tab for the decoded content
+    subtext: string,
+    items: [int],
+    top: length,
+    height: length,
+    // fork: result-selection - model index of the group header row, -1 for tile rows
+    header_index: int,
+}
+
+export struct ThumbnailGridDetails {
+    valid: bool,
+    title: string,
+    path: string,
+    payload: string,
+    meta: string,
+}
+
+// fork: thumbnail-grid - navigation keys handled by the grid
+export enum GridNavigationKey {
+    Unknown,
+    Home,
+    End,
+    PageUp,
+    PageDown,
+    Up,
+    Down,
+    Left,
+    Right,
+}
+
+// fork: thumbnail-grid - focused tile and its row geometry for scrolling
+export struct GridKeyTarget {
+    index: int,
+    top: length,
+    height: length,
+}
+
+export global ThumbnailGridState {
+    in-out property <[image]> thumbnails;
+    in-out property <[ThumbnailGridRow]> grid_rows;
+    in-out property <string> thumbnail_cache_info: "";
+    // String column indexes of the active tool, set from Rust before the rows are rebuilt.
+    in-out property <int> caption_name_idx: 3;
+    in-out property <int> caption_path_idx: 4;
+    in-out property <int> caption_payload_idx: -1;
+    // fork: thumbnail-grid - details of the hovered or selected tile
+    in-out property <ThumbnailGridDetails> details;
+    // fork: thumbnail-grid - one live ListView offset per tool so a hidden grid cannot move another one
+    in-out property <length> similar_images_content_y: 0px;
+    in-out property <length> similar_images_antidupl_content_y: 0px;
+    in-out property <length> images_with_qr_content_y: 0px;
+    // fork: thumbnail-grid - height of the visible grid viewport, kept by the active grid
+    in-out property <length> viewport_height: 0px;
+}
+
+export global ThumbnailGridCallabler {
+    callback grid_width_changed(int);
+    callback request_thumbnail(int);
+    callback toggle_checked(int);
+    // fork: result-selection - Shift+click on a mark checkbox marks the whole highlight
+    callback toggle_checked_shift(int);
+    callback tile_clicked(int, bool, bool);
+    callback view_changed();
+    callback thumbnail_size_changed();
+    // fork: thumbnail-grid - hovered tile index and whether the pointer entered it
+    callback item_hovered(int, bool);
+    // fork: thumbnail-grid - move the focused tile and return its row for scrolling
+    callback grid_key(GridNavigationKey, length, bool) -> GridKeyTarget;
+    // fork: result-selection
+    callback marquee_select_rect(length, length, length, length, bool);
+}

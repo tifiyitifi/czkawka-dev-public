@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 
+import os
 import sys
 from pathlib import Path
 
@@ -92,7 +93,8 @@ def remove_comments_from_text(s: str) -> str:
                 if block_depth > 0:
                     # block continues to next lines; stop processing this line
                     break
-                continue
+                else:
+                    continue
             # detect line comment
             if line.startswith("//", i):
                 # drop rest of the line
@@ -122,9 +124,10 @@ def remove_comments_from_text(s: str) -> str:
                         out.append(line[start:endpos])
                         i = endpos
                         break
-                    out.append(line[start:])
-                    i = n
-                    break
+                    else:
+                        out.append(line[start:])
+                        i = n
+                        break
                 continue
             # detect normal string
             if ch == '"':
@@ -176,8 +179,9 @@ def process_file(path: Path) -> bool:
         path.write_text(new_text, encoding="utf-8")
         print(f"Updated {path} (overwritten, no backup)")
         return True
-    print(f"No changes: {path}")
-    return False
+    else:
+        print(f"No changes: {path}")
+        return False
 
 
 def main() -> None:

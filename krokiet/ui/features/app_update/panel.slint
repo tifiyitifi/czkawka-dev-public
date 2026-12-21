@@ -1,0 +1,199 @@
+import { Button } from "std-widgets.slint";
+import { PopupBackdrop } from "../../components/popup_backdrop.slint";
+import { ColorPalette } from "../../globals/color_palette.slint";
+import { FontSizes } from "../../globals/fonts.slint";
+import { Translations } from "../../globals/translations.slint";
+
+// fork: app-update
+export global UpdateTexts {
+    in-out property <string> check_button_text: "Check for updates";
+    in-out property <string> title_text: "Software update";
+    in-out property <string> current_version_text: "Current version";
+    in-out property <string> open_release_page_text: "Open release page";
+    in-out property <string> download_button_text: "Download and install";
+    in-out property <string> install_confirm_text: "The update is verified. Restart the application to install it. Unsaved scan results will be lost.";
+    in-out property <string> install_now_text: "Restart and install";
+    in-out property <string> later_text: "Later";
+    in-out property <string> close_text: "Close";
+    in-out property <string> dismiss_report_text: "Dismiss";
+}
+
+export global UpdateState {
+    in-out property <string> app_version: "";
+    in-out property <bool> configured: false;
+    in-out property <bool> checking: false;
+    in-out property <bool> downloading: false;
+    in-out property <bool> downloaded: false;
+    in-out property <bool> available: false;
+    in-out property <bool> can_download: false;
+    in-out property <bool> can_install: false;
+    in-out property <bool> release_page_available: false;
+    in-out property <string> status_text: "";
+    in-out property <string> notes_text: "";
+    in-out property <string> progress_text: "";
+    in-out property <float> progress: 0.0;
+    in-out property <string> report_text: "";
+    in-out property <bool> report_visible: false;
+}
+
+export global UpdateCallabler {
+    callback check_for_update();
+    callback download_and_install();
+    callback cancel_download();
+    callback install_now();
+    callback dismiss_update();
+    callback open_release_page();
+    callback dismiss_report();
+}
+
+export component UpdatePanel inherits VerticalLayout {
+    height: self.preferred-height;
+    spacing: 4px;
+
+    update_popup := PopupWindow {
+        x: 20px;
+        y: 20px;
+        width: min(root.width - 40px, 520px);
+        height: 380px;
+        close-policy: PopupClosePolicy.no-auto-close;
+
+        PopupBackdrop { }
+
+        Rectangle {
+            background: ColorPalette.popup_background;
+            border-radius: 8px;
+            border-color: ColorPalette.popup_border_color;
+            border-width: 2px;
+            clip: true;
+
+            VerticalLayout {
+                Rectangle {
+                    background: ColorPalette.popup_background_title_line;
+                    height: 32px;
+                    Text {
+                        text <=> UpdateTexts.title_text;
+                        vertical-alignment: center;
+                        horizontal-alignment: center;
+                        font-size: FontSizes.normal;
+                    }
+                }
+
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 8px;
+
+                    Text {
+                        text: UpdateTexts.current_version_text + ": " + UpdateState.app_version;
+                        font-size: FontSizes.small;
+                    }
+
+                    Text {
+                        text: UpdateState.status_text;
+                        wrap: word-wrap;
+                        font-size: FontSizes.normal;
+                    }
+
+                    if UpdateState.downloading : VerticalLayout {
+                        spacing: 6px;
+                        Rectangle {
+                            height: 10px;
+                            background: ColorPalette.popup_border_color;
+                            Rectangle {
+                                width: parent.width * min(max(UpdateState.progress, 0.0), 1.0);
+                                height: parent.height;
+                                background: ColorPalette.feature_ok_color;
+                            }
+                        }
+                        Text {
+                            text: UpdateState.progress_text;
+                            font-size: FontSizes.small;
+                        }
+                        Button {
+                            text: Translations.cancel_button_text;
+                            clicked => { UpdateCallabler.cancel_download(); }
+                        }
+                    }
+
+                    if UpdateState.available && !UpdateState.downloading && !UpdateState.downloaded : VerticalLayout {
+                        spacing: 6px;
+                        Text {
+                            text: UpdateState.notes_text;
+                            wrap: word-wrap;
+                            font-size: FontSizes.small;
+                            max-height: 130px;
+                            overflow: elide;
+                        }
+                        Button {
+                            text: UpdateTexts.download_button_text;
+                            primary: true;
+                            enabled: UpdateState.can_download;
+                            clicked => { UpdateCallabler.download_and_install(); }
+                        }
+                    }
+
+                    if UpdateState.downloaded : VerticalLayout {
+                        spacing: 6px;
+                        if UpdateState.can_install : Text {
+                            text: UpdateTexts.install_confirm_text;
+                            wrap: word-wrap;
+                            font-size: FontSizes.small;
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            if UpdateState.can_install : Button {
+                                text: UpdateTexts.install_now_text;
+                                primary: true;
+                                clicked => { UpdateCallabler.install_now(); }
+                            }
+                            Button {
+                                text: UpdateTexts.later_text;
+                                clicked => { UpdateCallabler.dismiss_update(); }
+                            }
+                        }
+                    }
+
+                    if UpdateState.release_page_available : Button {
+                        text: UpdateTexts.open_release_page_text;
+                        clicked => { UpdateCallabler.open_release_page(); }
+                    }
+                }
+
+                HorizontalLayout {
+                    padding: 8px;
+                    alignment: end;
+                    Button {
+                        text: UpdateTexts.close_text;
+                        clicked => { update_popup.close(); }
+                    }
+                }
+            }
+        }
+    }
+
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Button {
+            text: UpdateTexts.check_button_text;
+            enabled: !UpdateState.checking && !UpdateState.downloading;
+            clicked => {
+                update_popup.show();
+                UpdateCallabler.check_for_update();
+            }
+        }
+    }
+
+    if UpdateState.report_visible : HorizontalLayout {
+        spacing: 8px;
+        Text {
+            text: UpdateState.report_text;
+            wrap: word-wrap;
+            font-size: FontSizes.small;
+            vertical-stretch: 1.0;
+        }
+        Button {
+            text: UpdateTexts.dismiss_report_text;
+            clicked => { UpdateCallabler.dismiss_report(); }
+        }
+    }
+}

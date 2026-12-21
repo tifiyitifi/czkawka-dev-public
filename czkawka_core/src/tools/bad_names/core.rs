@@ -1,24 +1,19 @@
-use std::{
-    fs, mem,
-    path::Path,
-    sync::{Arc, atomic::AtomicBool},
-};
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+use std::{fs, mem};
 
 use crossbeam_channel::Sender;
 use fun_time::fun_time;
 use log::debug;
 use rayon::prelude::*;
 
-use crate::{
-    common::{
-        dir_traversal::{DirTraversalBuilder, DirTraversalResult},
-        model::{ToolType, WorkContinueStatus},
-        progress_data::{ProgressData, ToolStage},
-        progress_stop_handler::{check_if_stop_received, prepare_thread_handler_common},
-        tool_data::CommonToolData,
-    },
-    tools::bad_names::{BadNameEntry, BadNames, BadNamesParameters, Info, NameFixerParams, NameIssues},
-};
+use crate::common::dir_traversal::{DirTraversalBuilder, DirTraversalResult};
+use crate::common::model::{ToolType, WorkContinueStatus};
+use crate::common::progress_data::{ProgressData, ToolStage};
+use crate::common::progress_stop_handler::{check_if_stop_received, prepare_thread_handler_common};
+use crate::common::tool_data::CommonToolData;
+use crate::tools::bad_names::{BadNameEntry, BadNames, BadNamesParameters, Info, NameFixerParams, NameIssues};
 
 impl BadNames {
     pub fn new(params: BadNamesParameters) -> Self {
@@ -32,11 +27,7 @@ impl BadNames {
     }
 
     #[fun_time(message = "check_files", level = "debug")]
-    pub(crate) fn check_files(
-        &mut self,
-        stop_flag: &Arc<AtomicBool>,
-        progress_sender: Option<&Sender<ProgressData>>,
-    ) -> WorkContinueStatus {
+    pub(crate) fn check_files(&mut self, stop_flag: &Arc<AtomicBool>, progress_sender: Option<&Sender<ProgressData>>) -> WorkContinueStatus {
         let result = DirTraversalBuilder::new()
             .group_by(|_fe| ())
             .stop_flag(stop_flag)
@@ -46,10 +37,7 @@ impl BadNames {
             .run();
 
         match result {
-            DirTraversalResult::SuccessFiles {
-                grouped_file_entries,
-                warnings,
-            } => {
+            DirTraversalResult::SuccessFiles { grouped_file_entries, warnings } => {
                 self.files_to_check = grouped_file_entries.into_values().flatten().collect();
                 self.common_data.text_messages.warnings.extend(warnings);
                 debug!("check_files - Found {} files to check.", self.files_to_check.len());
@@ -61,11 +49,7 @@ impl BadNames {
     }
 
     #[fun_time(message = "look_for_bad_names_files", level = "debug")]
-    pub(crate) fn look_for_bad_names_files(
-        &mut self,
-        stop_flag: &Arc<AtomicBool>,
-        progress_sender: Option<&Sender<ProgressData>>,
-    ) -> WorkContinueStatus {
+    pub(crate) fn look_for_bad_names_files(&mut self, stop_flag: &Arc<AtomicBool>, progress_sender: Option<&Sender<ProgressData>>) -> WorkContinueStatus {
         if self.files_to_check.is_empty() {
             return WorkContinueStatus::Continue;
         }
@@ -89,13 +73,12 @@ impl BadNames {
                 }
 
                 let size = file_entry.size;
-                let result =
-                    check_and_generate_new_name(&file_entry.path, &checked_issues).map(|new_name| BadNameEntry {
-                        path: file_entry.path,
-                        modified_date: file_entry.modified_date,
-                        size: file_entry.size,
-                        new_name,
-                    });
+                let result = check_and_generate_new_name(&file_entry.path, &checked_issues).map(|new_name| BadNameEntry {
+                    path: file_entry.path,
+                    modified_date: file_entry.modified_date,
+                    size: file_entry.size,
+                    new_name,
+                });
 
                 progress_handler.increase_items(1);
                 progress_handler.increase_size(size);
@@ -109,10 +92,7 @@ impl BadNames {
 
         self.bad_names_files = bad_names_files;
         self.information.number_of_files_with_bad_names = self.bad_names_files.len();
-        debug!(
-            "Found {} files with bad names.",
-            self.information.number_of_files_with_bad_names
-        );
+        debug!("Found {} files with bad names.", self.information.number_of_files_with_bad_names);
 
         if check_if_stop_received(stop_flag) {
             WorkContinueStatus::Stop
@@ -133,18 +113,12 @@ impl BadNames {
                 let new_path = entry.path.with_file_name(&entry.new_name);
 
                 if new_path.exists() {
-                    return Some(Some(format!(
-                        "Cannot rename {:?} to {:?}: target file already exists",
-                        entry.path, new_path
-                    )));
+                    return Some(Some(format!("Cannot rename {:?} to {:?}: target file already exists", entry.path, new_path)));
                 }
 
                 match fs::rename(&entry.path, &new_path) {
                     Ok(()) => Some(None),
-                    Err(e) => Some(Some(format!(
-                        "Failed to rename {:?} to {:?}: {}",
-                        entry.path, new_path, e
-                    ))),
+                    Err(e) => Some(Some(format!("Failed to rename {:?} to {:?}: {}", entry.path, new_path, e))),
                 }
             })
             .while_some()
@@ -163,7 +137,7 @@ pub fn check_and_generate_new_name(path: &Path, checked_issues: &NameIssues) -> 
 
     if checked_issues.uppercase_extension
         && let Some(ref mut ext) = extension
-        && ext.chars().any(char::is_uppercase)
+        && ext.chars().any(|c| c.is_uppercase())
     {
         *ext = ext.to_lowercase();
     }
@@ -191,16 +165,10 @@ pub fn check_and_generate_new_name(path: &Path, checked_issues: &NameIssues) -> 
     }
 
     if let Some(allowed_chars) = &checked_issues.restricted_charset_allowed {
-        stem = deunicode::deunicode(&stem)
-            .chars()
-            .filter(|c| is_alphanumeric(*c) || allowed_chars.contains(c))
-            .collect();
+        stem = deunicode::deunicode(&stem).chars().filter(|c| is_alphanumeric(*c) || allowed_chars.contains(c)).collect();
 
         if let Some(ref mut ext) = extension {
-            *ext = deunicode::deunicode(ext)
-                .chars()
-                .filter(|c| is_alphanumeric(*c) || allowed_chars.contains(c))
-                .collect();
+            *ext = deunicode::deunicode(ext).chars().filter(|c| is_alphanumeric(*c) || allowed_chars.contains(c)).collect();
         }
     }
 
@@ -231,11 +199,7 @@ pub fn check_and_generate_new_name(path: &Path, checked_issues: &NameIssues) -> 
         stem
     };
 
-    if new_name == file_name.as_ref() as &str {
-        None
-    } else {
-        Some(new_name)
-    }
+    if new_name != file_name.as_ref() as &str { Some(new_name) } else { None }
 }
 
 fn is_alphanumeric(c: char) -> bool {

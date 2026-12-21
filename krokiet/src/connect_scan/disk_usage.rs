@@ -1,20 +1,15 @@
 use std::thread;
 
-use czkawka_core::{
-    common::{consts::DEFAULT_THREAD_SIZE, format_time, tool_data::CommonData, traits::Search},
-    tools::disk_usage::{DiskUsage, DiskUsageParameters, Info},
-};
+use czkawka_core::common::consts::DEFAULT_THREAD_SIZE;
+use czkawka_core::common::format_time;
+use czkawka_core::common::tool_data::CommonData;
+use czkawka_core::common::traits::Search;
+use czkawka_core::tools::disk_usage::{DiskUsage, DiskUsageParameters, Info};
 use humansize::{BINARY, format_size};
 use slint::{ComponentHandle, Weak};
 
-use crate::{
-    ActiveTab, DiskUsageState, MainWindow,
-    connect_scan::{
-        MessagesData, ScanData, finish_scan, get_text_messages, set_common_settings, set_tab_info_text,
-        warn_if_incomplete,
-    },
-    flk,
-};
+use crate::connect_scan::{MessagesData, ScanData, get_text_messages, set_common_settings};
+use crate::{DiskUsageState, GuiState, MainWindow, flk};
 
 pub(crate) fn scan_disk_usage(a: Weak<MainWindow>, sd: ScanData) {
     thread::Builder::new()
@@ -27,7 +22,7 @@ pub(crate) fn scan_disk_usage(a: Weak<MainWindow>, sd: ScanData) {
             };
             let mut tool = DiskUsage::new(params);
 
-            set_common_settings(&mut tool, &sd.custom_settings);
+            set_common_settings(&mut tool, &sd.custom_settings, &sd.stop_flag);
             tool.search(&sd.stop_flag, Some(&sd.progress_sender));
 
             let (critical, messages) = get_text_messages(&tool);
@@ -44,19 +39,13 @@ pub(crate) fn scan_disk_usage(a: Weak<MainWindow>, sd: ScanData) {
         .expect("Cannot start thread - not much we can do here");
 }
 
-fn write_disk_usage_results(
-    app: &MainWindow,
-    messages_data: MessagesData,
-    info: Info,
-    sd: ScanData,
-    stopped_search: bool,
-) {
+fn write_disk_usage_results(app: &MainWindow, messages_data: MessagesData, info: Info, sd: ScanData, stopped_search: bool) {
     let state = app.global::<DiskUsageState>();
     state.set_has_results(messages_data.critical.is_none() && info.number_of_files > 0);
     state.invoke_results_changed();
 
     if let Some(critical) = messages_data.critical {
-        finish_scan(app, ActiveTab::DiskUsage, critical.into());
+        app.invoke_scan_ended(critical.into());
     } else {
         if !stopped_search && sd.basic_settings.play_audio_on_scan_completion {
             sd.audio_player.play_scan_completed();
@@ -70,11 +59,7 @@ fn write_disk_usage_results(
         if !stopped_search && sd.basic_settings.show_notification_on_scan_completion {
             crate::notification_manager::send_scan_completed_notification("Disk usage", &result_message);
         }
-        finish_scan(
-            app,
-            ActiveTab::DiskUsage,
-            warn_if_incomplete(result_message, stopped_search).into(),
-        );
+        app.invoke_scan_ended(result_message.into());
     }
-    set_tab_info_text(app, ActiveTab::DiskUsage, messages_data.messages);
+    app.global::<GuiState>().set_info_text(messages_data.messages.into());
 }

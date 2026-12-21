@@ -1,0 +1,278 @@
+import { Button } from "std-widgets.slint";
+import { ColorPalette } from "../../globals/color_palette.slint";
+import { FontSizes } from "../../globals/fonts.slint";
+import { Translations } from "../../globals/translations.slint";
+import { AntiDuplCallabler, AntiDuplState } from "actions.slint";
+
+component AntiDuplActionButton inherits Rectangle {
+    in property <image> icon;
+    in property <int> number;
+    in property <bool> enabled: true;
+    in property <string> label: "";
+    callback clicked();
+
+    width: 36px;
+    height: 30px;
+    background: touch.has-hover && root.enabled ? ColorPalette.list_view_item_hovered_color : transparent;
+    border-radius: 3px;
+    opacity: root.enabled ? 1.0 : 0.4;
+
+    Image {
+        x: 2px;
+        y: 2px;
+        width: parent.width - 4px;
+        height: parent.height - 4px;
+        source: root.icon;
+        image-fit: contain;
+    }
+
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: 12px;
+        height: 12px;
+        background: ColorPalette.popup_background;
+        border-color: ColorPalette.popup_border_color;
+        border-width: 1px;
+        border-radius: 2px;
+
+        Text {
+            text: "" + root.number;
+            font-size: 8px;
+            color: ColorPalette.compare_title_color;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        accessible-role: button;
+        accessible-label: root.label;
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+
+    Tooltip {
+        text: @markdown("\{root.label}");
+    }
+}
+
+export component AntiDuplIconButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> tip;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    width: 40px;
+    height: 32px;
+    opacity: root.enabled ? 1.0 : 0.4;
+
+    btn := Button {
+        width: 100%;
+        height: 100%;
+        icon: root.icon;
+        enabled: root.enabled;
+        accessible-label: root.tip;
+        clicked => { root.clicked(); }
+    }
+
+    Tooltip {
+        text: @markdown("\{root.tip}");
+    }
+}
+
+component AntiDuplStatusButton inherits Rectangle {
+    in property <string> text;
+    in property <string> tip: "";
+    in property <bool> enabled: true;
+    callback clicked();
+
+    width: label.preferred-width + 12px;
+    height: 20px;
+    border-radius: 3px;
+    background: touch.has-hover && root.enabled ? ColorPalette.list_view_item_hovered_color : transparent;
+    opacity: root.enabled ? 1.0 : 0.4;
+
+    label := Text {
+        width: 100%;
+        height: 100%;
+        text: root.text;
+        color: root.enabled ? ColorPalette.compare_title_color : ColorPalette.hint_color;
+        font-size: FontSizes.small;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.default;
+        clicked => { root.clicked(); }
+    }
+
+    Tooltip {
+        text: @markdown("\{root.tip}");
+    }
+}
+
+export component AntiDuplCompareActions inherits Rectangle {
+    in property <bool> controls_enabled: true;
+    in property <bool> vertical: false;
+
+    property <image> icon_delete_left:
+        vertical ? @image-url("../../../icons/antidupl/delete_first_vertical.png") : @image-url("../../../icons/antidupl/delete_first_horizontal.png");
+    property <image> icon_delete_right:
+        vertical ? @image-url("../../../icons/antidupl/delete_second_vertical.png") : @image-url("../../../icons/antidupl/delete_second_horizontal.png");
+    property <image> icon_delete_both:
+        vertical ? @image-url("../../../icons/antidupl/delete_both_vertical.png") : @image-url("../../../icons/antidupl/delete_both_horizontal.png");
+    property <image> icon_replace_right:
+        vertical ? @image-url("../../../icons/antidupl/replace_second_vertical.png") : @image-url("../../../icons/antidupl/replace_second_horizontal.png");
+    property <image> icon_replace_left:
+        vertical ? @image-url("../../../icons/antidupl/replace_first_vertical.png") : @image-url("../../../icons/antidupl/replace_first_horizontal.png");
+
+    height: 30px;
+    background: transparent;
+
+    HorizontalLayout {
+        alignment: center;
+        spacing: 6px;
+
+        AntiDuplActionButton {
+            icon: root.icon_delete_left;
+            number: 1;
+            enabled: root.controls_enabled;
+            label: Translations.antidupl_delete_left_text + (AntiDuplState.chord_delete_left != "" ? " (" + AntiDuplState.chord_delete_left + ")" : "");
+            clicked => { AntiDuplCallabler.delete_left(); }
+        }
+        AntiDuplActionButton {
+            icon: root.icon_delete_right;
+            number: 2;
+            enabled: root.controls_enabled;
+            label: Translations.antidupl_delete_right_text + (AntiDuplState.chord_delete_right != "" ? " (" + AntiDuplState.chord_delete_right + ")" : "");
+            clicked => { AntiDuplCallabler.delete_right(); }
+        }
+        AntiDuplActionButton {
+            icon: root.icon_delete_both;
+            number: 3;
+            enabled: root.controls_enabled;
+            label: Translations.antidupl_delete_both_text + (AntiDuplState.chord_delete_both != "" ? " (" + AntiDuplState.chord_delete_both + ")" : "");
+            clicked => { AntiDuplCallabler.delete_both(); }
+        }
+        AntiDuplActionButton {
+            icon: root.icon_replace_right;
+            number: 4;
+            enabled: root.controls_enabled;
+            label: Translations.antidupl_replace_right_text + (AntiDuplState.chord_replace_right != "" ? " (" + AntiDuplState.chord_replace_right + ")" : "");
+            clicked => { AntiDuplCallabler.rename_right(); }
+        }
+        AntiDuplActionButton {
+            icon: @image-url("../../../icons/antidupl/ignore.png");
+            number: 5;
+            enabled: root.controls_enabled;
+            label: Translations.antidupl_ignore_pair_text + (AntiDuplState.chord_ignore_pair != "" ? " (" + AntiDuplState.chord_ignore_pair + ")" : "");
+            clicked => { AntiDuplCallabler.ignore_pair(); }
+        }
+        AntiDuplActionButton {
+            icon: root.icon_replace_left;
+            number: 6;
+            enabled: root.controls_enabled;
+            label: Translations.antidupl_replace_left_text + (AntiDuplState.chord_replace_left != "" ? " (" + AntiDuplState.chord_replace_left + ")" : "");
+            clicked => { AntiDuplCallabler.rename_left(); }
+        }
+    }
+}
+
+export component AntiDuplCompareStatus inherits Rectangle {
+    height: 24px;
+    background: transparent;
+
+    HorizontalLayout {
+        alignment: center;
+        spacing: 8px;
+
+        AntiDuplStatusButton {
+            text: Translations.antidupl_undo_text;
+            tip: Translations.antidupl_undo_tip_text + (AntiDuplState.undo_label != "" ? " - " + AntiDuplState.undo_label : "");
+            enabled: AntiDuplState.can_undo && !AntiDuplState.processing;
+            clicked => { AntiDuplCallabler.undo(); }
+        }
+
+        AntiDuplStatusButton {
+            text: Translations.antidupl_redo_text;
+            tip: Translations.antidupl_redo_tip_text + (AntiDuplState.redo_label != "" ? " - " + AntiDuplState.redo_label : "");
+            enabled: AntiDuplState.can_redo && !AntiDuplState.processing;
+            clicked => { AntiDuplCallabler.redo(); }
+        }
+
+        AntiDuplStatusButton {
+            text: round(AntiDuplState.compare_zoom * 100) + "%";
+            tip: Translations.antidupl_zoom_reset_tip_text;
+            visible: AntiDuplState.compare_zoom > 1.0;
+            clicked => {
+                AntiDuplState.compare_zoom = 1.0;
+                AntiDuplState.compare_pan_x = 0.0;
+                AntiDuplState.compare_pan_y = 0.0;
+            }
+        }
+
+        AntiDuplStatusButton {
+            text: Translations.antidupl_open_images_text;
+            clicked => { AntiDuplCallabler.open_both_images(); }
+        }
+
+        AntiDuplStatusButton {
+            text: Translations.antidupl_open_folders_text;
+            clicked => { AntiDuplCallabler.open_both_folders(); }
+        }
+
+        AntiDuplStatusButton {
+            text: Translations.antidupl_copy_paths_text;
+            clicked => { AntiDuplCallabler.copy_paths(); }
+        }
+
+        AntiDuplStatusButton {
+            text: Translations.antidupl_details_text;
+            clicked => { AntiDuplCallabler.open_details(); }
+        }
+
+        AntiDuplStatusButton {
+            text: Translations.antidupl_keys_text;
+            clicked => {
+                AntiDuplState.details_visible = false;
+                AntiDuplState.hotkey_visible = false;
+                AntiDuplState.help_visible = !AntiDuplState.help_visible;
+            }
+        }
+
+        Text {
+            text: AntiDuplState.compare_position_text;
+            color: ColorPalette.compare_title_color;
+            font-size: FontSizes.small;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        Rectangle {
+            width: 1px;
+            background: ColorPalette.compare_divider_color;
+        }
+
+        Text {
+            text: AntiDuplState.undo_label;
+            color: ColorPalette.hint_color;
+            font-size: FontSizes.small;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        Text {
+            min-width: 0px;
+            text: AntiDuplState.status_text;
+            color: ColorPalette.hint_color;
+            font-size: FontSizes.small;
+            vertical-alignment: center;
+            horizontal-stretch: 1.0;
+            overflow: elide;
+        }
+    }
+}

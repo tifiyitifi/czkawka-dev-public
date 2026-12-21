@@ -1,9 +1,7 @@
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
-use crate::{
-    BigFilesSettings, DuplicateSettings, GeneralSettings, MainWindow, SameMusicSettings, SimilarImagesSettings,
-    SimilarVideosSettings, Translations, flc, settings::gui_settings_values::StringComboBoxItems,
-};
+use crate::settings::gui_settings_values::StringComboBoxItems;
+use crate::{BigFilesSettings, DuplicateSettings, GeneralSettings, MainWindow, SameMusicSettings, SimilarImagesSettings, SimilarVideosSettings, Translations, flc};
 
 pub(crate) fn translate_items(app: &MainWindow) {
     let t = app.global::<Translations>();
@@ -22,18 +20,6 @@ pub(crate) fn translate_items(app: &MainWindow) {
     t.set_tool_similar_videos_text(flc!("tool_similar_videos").into());
     t.set_tool_disk_usage_text(flc!("tool_disk_usage").into());
     t.set_home_disk_usage_description_text(flc!("home_disk_usage_description").into());
-    t.set_tool_file_search_text(flc!("tool_file_search").into());
-    t.set_home_file_search_description_text(flc!("home_file_search_description").into());
-    t.set_file_search_filter_placeholder_text(flc!("file_search_filter_placeholder").into());
-    t.set_file_search_options_text(flc!("file_search_options").into());
-    t.set_file_search_regex_text(flc!("file_search_regex").into());
-    t.set_file_search_case_sensitive_text(flc!("file_search_case_sensitive").into());
-    t.set_file_search_full_path_text(flc!("file_search_full_path").into());
-    t.set_file_search_regex_invalid_text(flc!("file_search_regex_invalid").into());
-    t.set_file_search_sort_name_text(flc!("file_search_sort_name").into());
-    t.set_file_search_sort_size_text(flc!("file_search_sort_size").into());
-    t.set_file_search_sort_modified_text(flc!("file_search_sort_modified").into());
-    t.set_file_search_sort_path_text(flc!("file_search_sort_path").into());
     t.set_settings_disk_usage_header_text(flc!("settings_disk_usage_header").into());
     t.set_settings_disk_usage_accurate_categories_text(flc!("settings_disk_usage_accurate_categories").into());
     t.set_tool_directories_text(flc!("tool_directories").into());
@@ -154,9 +140,7 @@ pub(crate) fn translate_items(app: &MainWindow) {
     t.set_settings_music_approx_text(flc!("settings_music_approx").into());
     t.set_settings_temporary_files_header_text(flc!("settings_temporary_files_header").into());
     t.set_settings_temporary_files_extensions_label_text(flc!("settings_temporary_files_extensions_label").into());
-    t.set_settings_temporary_files_extensions_placeholder_text(
-        flc!("settings_temporary_files_extensions_placeholder").into(),
-    );
+    t.set_settings_temporary_files_extensions_placeholder_text(flc!("settings_temporary_files_extensions_placeholder").into());
     t.set_settings_temporary_files_reset_text(flc!("settings_temporary_files_reset").into());
     t.set_settings_broken_files_header_text(flc!("settings_broken_files_header").into());
     t.set_settings_broken_files_note_text(flc!("settings_broken_files_note").into());
@@ -303,12 +287,7 @@ pub(crate) fn translate_items(app: &MainWindow) {
     use crate::settings::gui_settings_values::StringComboBoxItem;
 
     fn make_options<T: Clone + Debug>(items: &[StringComboBoxItem<T>]) -> ModelRc<SharedString> {
-        ModelRc::new(VecModel::from(
-            items
-                .iter()
-                .map(|i| SharedString::from(i.translated_display_name()))
-                .collect::<Vec<_>>(),
-        ))
+        ModelRc::new(VecModel::from(items.iter().map(|i| SharedString::from(i.translated_display_name())).collect::<Vec<_>>()))
     }
 
     let combo_items = StringComboBoxItems::new();

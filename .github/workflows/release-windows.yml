@@ -1,0 +1,207 @@
+name: Release (Windows)
+
+# Shared by the public release repository and the private development repository.
+# A push to `squash-release` publishes a release in a public repository. A private
+# repository only builds workflow artifacts unless the manual dispatch sets
+# `publish=true`. The tag is the full display version, for example
+# `12.1.0-upstream-12.0.2`.
+on:
+  push:
+    branches:
+      - squash-release
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a GitHub release (required for manual runs in a private repository)
+        type: boolean
+        required: false
+        default: false
+
+concurrency:
+  group: release-windows
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      display: ${{ steps.ver.outputs.display }}
+      tag: ${{ steps.ver.outputs.tag }}
+      should_release: ${{ steps.gate.outputs.should_release }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Read fork and upstream versions
+        id: ver
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' czkawka_core/Cargo.toml | head -n1)"
+          UPSTREAM="$(tr -d '\r\n[:space:]' < upstream-version.txt)"
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::czkawka_core/Cargo.toml version is not X.Y.Z: $VERSION"
+            exit 1
+          fi
+          if [[ ! "$UPSTREAM" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::upstream-version.txt is not X.Y.Z: $UPSTREAM"
+            exit 1
+          fi
+          DISPLAY="${VERSION}-upstream-${UPSTREAM}"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "display=$DISPLAY" >> "$GITHUB_OUTPUT"
+          echo "tag=$DISPLAY" >> "$GITHUB_OUTPUT"
+          echo "Fork version: $VERSION; upstream base: $UPSTREAM; display: $DISPLAY"
+
+      - name: Check whether the tag already exists
+        id: gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.ver.outputs.tag }}"
+          if git ls-remote --tags origin "refs/tags/$TAG" | grep -q .; then
+            echo "Tag $TAG already exists - nothing to release."
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Tag $TAG does not exist yet - will build and release."
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  build-and-release:
+    needs: check
+    if: needs.check.outputs.should_release == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 120
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      DISPLAY_VERSION: ${{ needs.check.outputs.display }}
+      TAG: ${{ needs.check.outputs.tag }}
+      CZKAWKA_UPDATE_REPO: ${{ github.repository }}
+      CZKAWKA_OFFICIAL_BUILD: "0"
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Ensure 7-Zip
+        shell: pwsh
+        run: |
+          if (-not (Get-Command 7z -ErrorAction SilentlyContinue)) {
+            $candidate = Join-Path $env:ProgramFiles '7-Zip\7z.exe'
+            if (-not (Test-Path -LiteralPath $candidate)) {
+              choco install 7zip -y --no-progress
+              if ($LASTEXITCODE -ne 0) { throw 'could not install 7-Zip' }
+            }
+            if (Test-Path -LiteralPath $candidate) {
+              $dir = Split-Path -Parent $candidate
+              "PATH=$dir;$env:PATH" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+              $env:PATH = "$dir;$env:PATH"
+            }
+          }
+          if (-not (Get-Command 7z -ErrorAction SilentlyContinue)) {
+            throw '7z is not available on the runner'
+          }
+
+      - name: Setup Rust 1.99.0
+        shell: pwsh
+        run: |
+          rustup toolchain install 1.99.0 --profile minimal
+          rustup default 1.99.0
+          rustc --version
+
+      - name: Build portable archives
+        shell: pwsh
+        run: |
+          pwsh -NoProfile -File script/build-fork-release.ps1 -Platform Windows
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify packages and checksums
+        shell: pwsh
+        run: |
+          $display = $env:DISPLAY_VERSION
+          if (-not $display) { throw 'DISPLAY_VERSION is not set' }
+          $zip = "dist/czkawka-imgplus-windows-$display-portable.zip"
+          $seven = "dist/czkawka-imgplus-windows-$display-portable.7z"
+          $sums = "dist/SHA256SUMS.txt"
+          foreach ($path in @($zip, $seven, $sums)) {
+            if (-not (Test-Path -LiteralPath $path)) { throw "missing release artefact: $path" }
+            if ((Get-Item -LiteralPath $path).Length -le 0) { throw "empty release artefact: $path" }
+          }
+
+          $lines = @(Get-Content -LiteralPath $sums | Where-Object { $_.Trim() })
+          $seen = @{}
+          foreach ($line in $lines) {
+            if ($line -notmatch '^([0-9a-f]{64})  (.+)$') { throw "malformed checksum line: $line" }
+            $hash = $Matches[1]
+            $name = $Matches[2]
+            $path = Join-Path 'dist' $name
+            if (-not (Test-Path -LiteralPath $path)) { throw "checksum names a missing file: $name" }
+            $actual = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actual -ne $hash) { throw "checksum mismatch for $name" }
+            $seen[$name] = $true
+          }
+          foreach ($name in @((Split-Path -Leaf $zip), (Split-Path -Leaf $seven))) {
+            if (-not $seen.ContainsKey($name)) { throw "checksum file does not list $name" }
+          }
+
+          $verifyRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("czkawka-release-verify-" + [guid]::NewGuid().ToString("N"))
+          try {
+            Expand-Archive -LiteralPath $zip -DestinationPath $verifyRoot -Force
+            if (-not (Test-Path -LiteralPath (Join-Path $verifyRoot 'Czkawka ImgPlus/czkawka-imgplus.exe'))) {
+              throw "portable ZIP does not contain Czkawka ImgPlus/czkawka-imgplus.exe"
+            }
+          } finally {
+            Remove-Item -LiteralPath $verifyRoot -Recurse -Force -ErrorAction SilentlyContinue
+          }
+
+      - name: Prepare release notes
+        shell: pwsh
+        run: |
+          $display = $env:DISPLAY_VERSION
+          $notes = New-Object System.Collections.Generic.List[string]
+          $notes.Add("Czkawka ImgPlus $display")
+          $notes.Add("")
+          $notes.Add("Czkawka ImgPlus is an unofficial fork of Czkawka. It is not affiliated with or endorsed by qarmin/czkawka.")
+          $notes.Add("")
+          $extracted = & pwsh -NoProfile -File script/changelog-section.ps1 -Version $display -Changelog Changelog.md 2>$null
+          if ($LASTEXITCODE -eq 0 -and @($extracted).Count -gt 0) {
+            foreach ($line in @($extracted)) { $notes.Add([string]$line) }
+          } else {
+            Write-Host "::warning::Changelog.md has no section for $display; using the default release note."
+            $notes.Add("Windows portable build. See the assets for the ZIP, 7z archive and SHA256SUMS.txt.")
+          }
+          [System.IO.File]::WriteAllLines('dist/release-notes.md', $notes, [System.Text.UTF8Encoding]::new($false))
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v6
+        with:
+          name: czkawka-imgplus-windows-${{ needs.check.outputs.display }}-portable
+          path: |
+            dist/czkawka-imgplus-windows-${{ needs.check.outputs.display }}-portable.zip
+            dist/czkawka-imgplus-windows-${{ needs.check.outputs.display }}-portable.7z
+            dist/SHA256SUMS.txt
+            dist/release-notes.md
+          if-no-files-found: error
+
+      - name: Publish GitHub release
+        if: ${{ (github.event_name == 'push' && github.event.repository.private == false) || (github.event_name == 'workflow_dispatch' && inputs.publish == true) }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $display = $env:DISPLAY_VERSION
+          $tag = $env:TAG
+          $assets = @(
+            "dist/czkawka-imgplus-windows-$display-portable.zip",
+            "dist/czkawka-imgplus-windows-$display-portable.7z",
+            "dist/SHA256SUMS.txt"
+          )
+          & gh release create $tag @assets --repo $env:GITHUB_REPOSITORY `
+            --title "Czkawka ImgPlus $display" `
+            --notes-file dist/release-notes.md `
+            --target $env:GITHUB_SHA
+          if ($LASTEXITCODE -ne 0) { throw "gh release create failed for $tag" }

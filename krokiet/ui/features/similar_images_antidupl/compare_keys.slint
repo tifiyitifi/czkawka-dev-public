@@ -1,0 +1,128 @@
+import { GuiState } from "../../globals/gui_state.slint";
+import { AntiDuplCallabler, AntiDuplState } from "actions.slint";
+
+export component AntiDuplCompareKeys inherits FocusScope {
+    @children
+
+    public function focus_now() {
+        self.focus();
+    }
+
+    init => { self.focus(); }
+
+    key-pressed(event) => {
+        if (GuiState.compare_loading) {
+            return reject;
+        }
+        if (AntiDuplState.details_visible) {
+            if (event.text == Key.Escape) {
+                AntiDuplCallabler.close_details();
+                accept
+            } else {
+                reject
+            }
+        } else if (AntiDuplState.hotkey_visible) {
+            if (event.text == Key.Escape) {
+                if (AntiDuplState.hotkey_capture != "") {
+                    AntiDuplState.hotkey_capture = "";
+                    AntiDuplState.hotkey_error = "";
+                } else {
+                    AntiDuplCallabler.close_hotkeys();
+                }
+                accept
+            } else if (AntiDuplCallabler.hotkey_key(event.text, event.modifiers.control, event.modifiers.shift, event.modifiers.alt)) {
+                accept
+            } else {
+                reject
+            }
+        } else if (AntiDuplState.help_visible) {
+            if (event.text == Key.Escape) {
+                AntiDuplState.help_visible = false;
+                accept
+            } else {
+                reject
+            }
+        } else if (AntiDuplCallabler.action_key(event.text, event.modifiers.control, event.modifiers.shift, event.modifiers.alt)) {
+            accept
+        } else if (event.modifiers.control && (event.text == "z" || event.text == "Z")) {
+            AntiDuplCallabler.undo();
+            accept
+        } else if (event.modifiers.control && (event.text == "y" || event.text == "Y")) {
+            AntiDuplCallabler.redo();
+            accept
+        } else if (event.text == "0") {
+            AntiDuplState.compare_zoom = 1.0;
+            AntiDuplState.compare_pan_x = 0.0;
+            AntiDuplState.compare_pan_y = 0.0;
+            accept
+        } else if (event.text == Key.Escape) {
+            AntiDuplCallabler.close_compare();
+            accept
+        } else if (event.text == Key.UpArrow) {
+            if (event.modifiers.control || AntiDuplState.compare_groups_view) {
+                AntiDuplCallabler.group_step(-1);
+            } else {
+                AntiDuplCallabler.pair_step(-1);
+            }
+            accept
+        } else if (event.text == Key.DownArrow) {
+            if (event.modifiers.control || AntiDuplState.compare_groups_view) {
+                AntiDuplCallabler.group_step(1);
+            } else {
+                AntiDuplCallabler.pair_step(1);
+            }
+            accept
+        } else if (event.text == Key.LeftArrow) {
+            if (event.modifiers.control || AntiDuplState.compare_groups_view) {
+                AntiDuplCallabler.group_step(-1);
+            } else {
+                AntiDuplCallabler.pair_step(-1);
+            }
+            accept
+        } else if (event.text == Key.RightArrow) {
+            if (event.modifiers.control || AntiDuplState.compare_groups_view) {
+                AntiDuplCallabler.group_step(1);
+            } else {
+                AntiDuplCallabler.pair_step(1);
+            }
+            accept
+        } else if (event.text == Key.PageUp) {
+            if (AntiDuplState.compare_groups_view) {
+                AntiDuplCallabler.group_step(-10);
+            } else {
+                AntiDuplCallabler.pair_step(-10);
+            }
+            accept
+        } else if (event.text == Key.PageDown) {
+            if (AntiDuplState.compare_groups_view) {
+                AntiDuplCallabler.group_step(10);
+            } else {
+                AntiDuplCallabler.pair_step(10);
+            }
+            accept
+        } else if (event.text == Key.Home) {
+            if (AntiDuplState.compare_groups_view) {
+                AntiDuplCallabler.group_step(-100000);
+            } else {
+                AntiDuplCallabler.pair_step(-100000);
+            }
+            accept
+        } else if (event.text == Key.End) {
+            if (AntiDuplState.compare_groups_view) {
+                AntiDuplCallabler.group_step(100000);
+            } else {
+                AntiDuplCallabler.pair_step(100000);
+            }
+            accept
+        } else if (event.text == "\n") {
+            if (AntiDuplState.compare_groups_view) {
+                AntiDuplCallabler.group_step(0);
+            } else {
+                AntiDuplCallabler.open_image(true);
+            }
+            accept
+        } else {
+            reject
+        }
+    }
+}

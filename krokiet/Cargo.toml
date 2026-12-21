@@ -1,6 +1,6 @@
 [package]
 name = "krokiet"
-version = "12.0.2"
+version = "12.1.0"
 authors = ["Rafał Mikrut <mikrutrafal@protonmail.com>"]
 edition = "2024"
 rust-version = "1.99.0"
@@ -10,7 +10,7 @@ repository = "https://github.com/qarmin/czkawka"
 build = "build.rs"
 
 [dependencies]
-czkawka_core = { version = "12.0.2", path = "../czkawka_core" }
+czkawka_core = { version = "12.1.0", path = "../czkawka_core" }
 chrono = "0.4.45"
 open = "5.4"
 crossbeam-channel = "0.5"
@@ -25,6 +25,15 @@ fs_extra = "1.3" # TODO replace with less buggy library
 num_enum = "0.7.6"
 regex = "1.13"
 arboard = "3"
+# fork: thumbnail-grid - row diffing for in-place model updates
+similar = "3.2"
+# fork: pixel types used by the image preview and thumbnail code
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp", "tiff"] }
+# fork: app-update - GitHub release check, download verification and ZIP extraction
+sha2 = "0.11"
+# 3.6 dropped the ring TLS provider used to avoid the aws-lc-rs native build
+ureq = { version = "=3.5.2", default-features = false, features = ["rustls-no-provider", "_ring", "rustls-webpki-roots"] }
+zip = { version = "9.4", default-features = false, features = ["deflate"] }
 
 # Translations
 i18n-embed = { version = "0.16", features = ["fluent-system", "desktop-requester"] }
@@ -47,6 +56,15 @@ notify-rust = { version = "4" }
 # Must match version used in slint
 fontique = { version = "=0.12.0", default-features = false, features = ["fontconfig-dlopen", "std"] }
 
+[target.'cfg(windows)'.dependencies]
+# fork: app-update - free-space probe and running-process scan for the in-place updater
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_Threading",
+] }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 slint = { version = "1.18.1", default-features = false, features = ["unstable-winit-030"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSBundle", "NSString"] }
@@ -59,6 +77,9 @@ slint-build = "1.18.1"
 [[bench]]
 name = "disk_usage_render"
 harness = false
+
+[dev-dependencies]
+tempfile = "3.27"
 
 [features]
 default = ["winit_femtovg", "winit_software"]
@@ -82,6 +103,3 @@ xdg_portal_trash = ["czkawka_core/xdg_portal_trash"]
 
 [lints]
 workspace = true
-
-[dev-dependencies]
-i-slint-backend-testing = "1.18.1"

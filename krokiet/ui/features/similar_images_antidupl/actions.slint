@@ -1,0 +1,200 @@
+export struct AntiDuplHistoryEntry {
+    when: string,
+    summary: string,
+    roots: string,
+    size: string,
+}
+
+export struct AntiDuplDetailRow {
+    label: string,
+    left: string,
+    right: string,
+    left_better: bool,
+    right_better: bool,
+}
+
+export struct AntiDuplHotkeyRow {
+    id: string,
+    label: string,
+    chord: string,
+    conflict: string,
+}
+
+export struct AntiDuplGroupRow {
+    index: int,
+    header_idx: int,
+    files: int,
+    text: string,
+    folder: string,
+    current: bool,
+}
+
+export struct AntiDuplPathRow {
+    kind: int, // 0 = group header, 1 = path
+    id: int, // group id, -1 marks the ungrouped section
+    name: string,
+    scope: int,
+    path: string,
+    same_folder_only: bool,
+    no_same_folder: bool,
+    recursive: bool,
+    selected: bool,
+}
+
+export struct AntiDuplSavedConfig {
+    id: string,
+    name: string,
+    summary: string,
+    when: string,
+}
+
+export struct AntiDuplPairRow {
+    pair: int,
+    left_idx: int,
+    right_idx: int,
+    difference: string,
+    left_name: string,
+    left_dir: string,
+    left_resolution: string,
+    left_size: string,
+    right_name: string,
+    right_dir: string,
+    right_resolution: string,
+    right_size: string,
+    left_res_better: bool,
+    left_size_better: bool,
+    right_res_better: bool,
+    right_size_better: bool,
+}
+
+export global AntiDuplState {
+    in-out property <bool> can_undo: false;
+    in-out property <string> undo_label: "";
+    in-out property <bool> can_redo: false;
+    in-out property <string> redo_label: "";
+    in-out property <bool> processing: false;
+    in-out property <bool> pair_loading: false;
+    in-out property <string> compare_left_error: "";
+    in-out property <string> compare_right_error: "";
+    in-out property <string> status_text: "";
+    in-out property <bool> history_visible: false;
+    in-out property <[AntiDuplHistoryEntry]> history_entries;
+    in-out property <int> history_selected: -1;
+    in-out property <string> history_details: "";
+    in-out property <string> history_estimate: "";
+    in-out property <string> history_total: "";
+    in-out property <[AntiDuplPairRow]> compare_pairs;
+    in-out property <string> compare_group_text: "";
+    in-out property <int> compare_pair_selected: -1;
+    in-out property <int> compare_group_selected: -1;
+    in-out property <string> compare_position_text: "";
+    in-out property <bool> left_res_better: false;
+    in-out property <bool> left_size_better: false;
+    in-out property <bool> right_res_better: false;
+    in-out property <bool> right_size_better: false;
+    in-out property <[AntiDuplGroupRow]> all_groups;
+    in-out property <bool> compare_groups_view: true;
+    in-out property <string> compare_groups_summary: "";
+    in-out property <bool> help_visible: false;
+    in-out property <bool> hotkey_visible: false;
+    in-out property <string> hotkey_capture: "";
+    in-out property <string> hotkey_error: "";
+    in-out property <[AntiDuplHotkeyRow]> hotkey_rows;
+    in-out property <string> chord_delete_left: "1";
+    in-out property <string> chord_delete_right: "2";
+    in-out property <string> chord_delete_both: "3";
+    in-out property <string> chord_replace_right: "4";
+    in-out property <string> chord_ignore_pair: "5";
+    in-out property <string> chord_replace_left: "6";
+    in-out property <float> compare_zoom: 1.0;
+    in-out property <float> compare_pan_x: 0.0;
+    in-out property <float> compare_pan_y: 0.0;
+    in-out property <int> ignored_count: 0;
+    in-out property <string> ignored_summary: "";
+    in-out property <bool> details_visible: false;
+    in-out property <[AntiDuplDetailRow]> details_rows;
+    in-out property <string> details_title: "";
+    in-out property <string> details_recommendation: "";
+    in-out property <bool> path_groups_visible: false;
+    in-out property <int> path_groups_tab: 0;
+    // Index of the path-editor LineEdit that owns the keyboard focus, -1 when none does.
+    in-out property <int> path_text_focus_id: -1;
+    in-out property <[AntiDuplPathRow]> path_rows;
+    in-out property <int> path_rows_selected_count: 0;
+    in-out property <string> path_groups_selection_text: "";
+    in-out property <string> path_groups_summary: "";
+    in-out property <int> path_menu_kind: 0; // 0 = path, 1 = group header
+    in-out property <int> path_menu_group_row: -1;
+    in-out property <int> path_menu_folder_state: 0; // -1 mixed, 0 none, 1 same folder, 2 not same folder
+    in-out property <int> path_menu_recursion_state: 0; // -1 mixed, 0 off, 1 on
+    in-out property <[string]> path_group_target_names;
+    in-out property <[int]> path_group_target_ids;
+    in-out property <int> path_group_target_index: 0;
+    in-out property <[AntiDuplSavedConfig]> saved_path_configs;
+    in-out property <string> path_configs_summary: "";
+}
+
+export global AntiDuplCallabler {
+    callback undo();
+    callback redo();
+    callback delete_left();
+    callback delete_right();
+    callback delete_both();
+    callback rename_left();
+    callback rename_right();
+    callback ignore_pair();
+    callback open_history();
+    callback close_history();
+    callback history_select(int);
+    callback history_load(int);
+    callback history_rerun(int);
+    callback history_delete(int);
+    callback history_open_folder();
+    callback history_settings_changed();
+    callback select_pair(int, int);
+    callback pair_prev();
+    callback pair_next();
+    callback pair_step(int);
+    callback group_step(int);
+    callback close_compare();
+    callback open_image(bool);
+    callback open_both_images();
+    callback open_both_folders();
+    callback copy_paths();
+    callback sync_pair_selection();
+    callback select_group(int);
+    callback action_key(string, bool, bool, bool) -> bool;
+    callback hotkey_key(string, bool, bool, bool) -> bool;
+    callback begin_hotkey_capture(string);
+    callback reset_hotkeys();
+    callback close_hotkeys();
+    callback open_details();
+    callback close_details();
+    callback clear_ignored();
+    callback open_path_groups();
+    callback close_path_groups();
+    callback add_path_group();
+    callback delete_path_group(int);
+    callback move_selected_to_group(int);
+    callback move_path_to_group(string, int);
+    callback path_row_clicked(int, bool, bool);
+    callback path_row_right_clicked(int);
+    callback path_group_right_clicked(int);
+    callback path_marquee_select(int, float, bool);
+    callback select_all_path_rows();
+    callback clear_path_row_selection();
+    callback select_path_group(int);
+    callback set_path_folder_rule(int);
+    callback set_path_recursion(bool);
+    callback remove_selected_from_group();
+    callback move_group_paths(int, int);
+    callback reset_path_rules();
+    callback apply_path_groups();
+    callback path_configs_tab_changed(int);
+    callback save_current_path_config();
+    callback load_path_config(string);
+    callback delete_path_config(string);
+    callback rename_path_config(string, string);
+    pure callback to_transfer(string) -> data-transfer;
+    pure callback transfer_text(data-transfer) -> string;
+}

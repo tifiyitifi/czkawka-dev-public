@@ -1,8 +1,8 @@
-// App module – wraps the prebuilt libcedinia.so into an AAB for Google Play.
+// App module - wraps the prebuilt libcedinia.so into an AAB for Google Play.
 //
 // Build flow:
 //   1. cargo apk build (or cargo ndk) compiles libcedinia.so and embeds the
-//      Java DEX via include_bytes! – no Java compilation is needed here.
+//      Java DEX via include_bytes! - no Java compilation is needed here.
 //   2. The .so is copied to src/main/jniLibs/arm64-v8a/ before running Gradle.
 //   3. `gradle bundleRelease` produces app/build/outputs/bundle/release/app-release.aab
 //
@@ -16,16 +16,16 @@ plugins {
 }
 
 android {
-    namespace = "io.github.qarmin.cedinia"
+    namespace = "io.github.czkawka.imgplus"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "io.github.qarmin.cedinia"
+        applicationId = "io.github.czkawka.imgplus"
         minSdk = 26
         targetSdk = 35
         // Increment versionCode for every Play Store upload.
         versionCode = 2
-        versionName = "12.0.2"
+        versionName = "12.1.0"
     }
 
     signingConfigs {
@@ -45,7 +45,7 @@ android {
     }
 
     // Redirect resources to the shared res/ directory in cedinia/.
-    // jniLibs default (src/main/jniLibs/) is used as-is – the .so is copied
+    // jniLibs default (src/main/jniLibs/) is used as-is - the .so is copied
     // there before invoking Gradle.
     sourceSets {
         named("main") {

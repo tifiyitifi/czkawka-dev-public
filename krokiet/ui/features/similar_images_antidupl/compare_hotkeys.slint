@@ -1,0 +1,133 @@
+import { Button } from "std-widgets.slint";
+import { ColorPalette } from "../../globals/color_palette.slint";
+import { FontSizes } from "../../globals/fonts.slint";
+import { Translations } from "../../globals/translations.slint";
+import { AntiDuplCallabler, AntiDuplState } from "actions.slint";
+
+export component AntiDuplHotkeys inherits Rectangle {
+    background: ColorPalette.scrim_background_color;
+
+    property <bool> ready: false;
+    Timer {
+        interval: 50ms;
+        running: !root.ready;
+        triggered => { root.ready = true; }
+    }
+
+    TouchArea {
+        width: 100%;
+        height: 100%;
+        clicked => {
+            if (root.ready && (self.mouse-x < card.x || self.mouse-x > card.x + card.width || self.mouse-y < card.y || self.mouse-y > card.y + card.height)) {
+                AntiDuplCallabler.close_hotkeys();
+            }
+        }
+    }
+
+    card := Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: 520px;
+        height: 320px;
+        background: ColorPalette.compare_loading_card_background;
+        border-radius: 8px;
+        border-width: 1px;
+        border-color: ColorPalette.compare_divider_color;
+
+        TouchArea { width: 100%; height: 100%; }
+
+        VerticalLayout {
+            padding: 16px;
+            spacing: 8px;
+
+            Text {
+                text: Translations.antidupl_hotkeys_title_text;
+                font-size: FontSizes.header;
+                color: ColorPalette.compare_title_color;
+                horizontal-alignment: center;
+            }
+
+            Text {
+                text: Translations.antidupl_hotkeys_hint_text;
+                font-size: FontSizes.small;
+                color: ColorPalette.hint_color;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+
+            for row in AntiDuplState.hotkey_rows : Rectangle {
+                height: 28px;
+                background: AntiDuplState.hotkey_capture == row.id
+                    ? ColorPalette.list_view_item_selected_color
+                    : (touch.has-hover ? ColorPalette.list_view_item_hovered_color : transparent);
+                border-radius: 3px;
+
+                HorizontalLayout {
+                    padding-left: 6px;
+                    padding-right: 6px;
+                    spacing: 8px;
+
+                    Text {
+                        horizontal-stretch: 1;
+                        text: row.label;
+                        color: ColorPalette.compare_title_color;
+                        font-size: FontSizes.normal;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+
+                    Text {
+                        width: 150px;
+                        text: AntiDuplState.hotkey_capture == row.id
+                            ? Translations.antidupl_hotkeys_capturing_text
+                            : (row.chord == "" ? "-" : row.chord);
+                        color: AntiDuplState.hotkey_capture == row.id ? ColorPalette.compare_better_color : ColorPalette.compare_title_color;
+                        font-size: FontSizes.normal;
+                        horizontal-alignment: right;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+
+                    Text {
+                        width: 170px;
+                        text: row.conflict;
+                        color: ColorPalette.compare_worse_color;
+                        font-size: FontSizes.small;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+
+                touch := TouchArea {
+                    width: 100%;
+                    height: 100%;
+                    clicked => { AntiDuplCallabler.begin_hotkey_capture(row.id); }
+                }
+            }
+
+            Text {
+                height: 20px;
+                text: AntiDuplState.hotkey_error;
+                color: ColorPalette.compare_worse_color;
+                font-size: FontSizes.small;
+                horizontal-alignment: center;
+                overflow: elide;
+            }
+
+            HorizontalLayout {
+                alignment: center;
+                spacing: 8px;
+
+                Button {
+                    text: Translations.antidupl_hotkeys_reset_text;
+                    clicked => { AntiDuplCallabler.reset_hotkeys(); }
+                }
+
+                Button {
+                    text: Translations.antidupl_hotkeys_close_text;
+                    clicked => { AntiDuplCallabler.close_hotkeys(); }
+                }
+            }
+        }
+    }
+}

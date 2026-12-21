@@ -1,8 +1,6 @@
-use std::{
-    env, fs,
-    fs::{File, OpenOptions},
-    path::{Path, PathBuf},
-};
+use std::fs::{File, OpenOptions};
+use std::path::PathBuf;
+use std::{env, fs};
 
 use directories_next::ProjectDirs;
 use log::{info, warn};
@@ -19,10 +17,7 @@ pub struct ConfigCachePath {
 }
 
 pub fn get_config_cache_path() -> Option<ConfigCachePath> {
-    CONFIG_CACHE_PATH
-        .get()
-        .expect("Cannot fail if set_config_cache_path was called before")
-        .clone()
+    CONFIG_CACHE_PATH.get().expect("Cannot fail if set_config_cache_path was called before").clone()
 }
 
 /// On Android `ProjectDirs` always returns `None` because there is no concept of a home
@@ -54,15 +49,8 @@ fn android_default_dirs(_cache_name: &str, _config_name: &str) -> (Option<PathBu
     (None, None)
 }
 
-fn resolve_folder(
-    env_var: &str,
-    default_folder: Option<PathBuf>,
-    name: &'static str,
-    warnings: &mut Vec<String>,
-) -> Option<PathBuf> {
-    let default_folder_str = default_folder
-        .as_ref()
-        .map_or("<not available>".to_string(), |t| t.to_string_lossy().to_string());
+fn resolve_folder(env_var: &str, default_folder: Option<PathBuf>, name: &'static str, warnings: &mut Vec<String>) -> Option<PathBuf> {
+    let default_folder_str = default_folder.as_ref().map_or("<not available>".to_string(), |t| t.to_string_lossy().to_string());
 
     if env_var.is_empty() {
         default_folder
@@ -155,33 +143,20 @@ pub fn set_config_cache_path(cache_name: &'static str, config_name: &'static str
         if !config_folder.exists()
             && let Err(e) = fs::create_dir_all(&config_folder)
         {
-            warnings.push(flc!(
-                "core_cannot_create_config_folder",
-                folder = config_folder.to_string_lossy(),
-                reason = e.to_string()
-            ));
+            warnings.push(flc!("core_cannot_create_config_folder", folder = config_folder.to_string_lossy(), reason = e.to_string()));
         }
         if !cache_folder.exists()
             && let Err(e) = fs::create_dir_all(&cache_folder)
         {
-            warnings.push(flc!(
-                "core_cannot_create_cache_folder",
-                folder = cache_folder.to_string_lossy(),
-                reason = e.to_string()
-            ));
+            warnings.push(flc!("core_cannot_create_cache_folder", folder = cache_folder.to_string_lossy(), reason = e.to_string()));
         }
-        Some(ConfigCachePath {
-            config_folder,
-            cache_folder,
-        })
+        Some(ConfigCachePath { config_folder, cache_folder })
     } else {
         warnings.push(flc!("core_cannot_set_config_cache_path"));
         None
     };
 
-    CONFIG_CACHE_PATH
-        .set(config_cache_path)
-        .expect("Cannot set config/cache path twice");
+    CONFIG_CACHE_PATH.set(config_cache_path).expect("Cannot set config/cache path twice");
 
     ConfigCachePathSetResult {
         infos,
@@ -191,13 +166,6 @@ pub fn set_config_cache_path(cache_name: &'static str, config_name: &'static str
         default_cache_path_exists,
         default_config_path_exists,
     }
-}
-
-/// Saving writes to this path first and renames it over the real cache file, so readers never see a half written file
-pub(crate) fn temporary_cache_path(cache_file: &Path) -> PathBuf {
-    let mut name = cache_file.as_os_str().to_os_string();
-    name.push(".tmp");
-    PathBuf::from(name)
 }
 
 pub(crate) fn open_cache_folder(
@@ -218,43 +186,25 @@ pub(crate) fn open_cache_folder(
     let mut file_handler_json = None;
 
     if save_to_cache {
-        file_handler_default = Some(
-            match OpenOptions::new()
-                .truncate(true)
-                .write(true)
-                .create(true)
-                .open(temporary_cache_path(&cache_file))
-            {
+        file_handler_default = Some(match OpenOptions::new().truncate(true).write(true).create(true).open(&cache_file) {
+            Ok(t) => t,
+            Err(e) => {
+                warnings.push(flc!("core_cannot_create_or_open_cache_file", file = cache_file.to_string_lossy(), reason = e.to_string()));
+                return None;
+            }
+        });
+        if use_json {
+            file_handler_json = Some(match OpenOptions::new().truncate(true).write(true).create(true).open(&cache_file_json) {
                 Ok(t) => t,
                 Err(e) => {
                     warnings.push(flc!(
                         "core_cannot_create_or_open_cache_file",
-                        file = cache_file.to_string_lossy(),
+                        file = cache_file_json.to_string_lossy(),
                         reason = e.to_string()
                     ));
                     return None;
                 }
-            },
-        );
-        if use_json {
-            file_handler_json = Some(
-                match OpenOptions::new()
-                    .truncate(true)
-                    .write(true)
-                    .create(true)
-                    .open(temporary_cache_path(&cache_file_json))
-                {
-                    Ok(t) => t,
-                    Err(e) => {
-                        warnings.push(flc!(
-                            "core_cannot_create_or_open_cache_file",
-                            file = cache_file_json.to_string_lossy(),
-                            reason = e.to_string()
-                        ));
-                        return None;
-                    }
-                },
-            );
+            });
         }
     } else if let Ok(t) = OpenOptions::new().read(true).open(&cache_file) {
         file_handler_default = Some(t);

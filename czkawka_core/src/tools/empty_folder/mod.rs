@@ -3,14 +3,13 @@ pub mod core;
 mod tests;
 pub mod traits;
 
-use std::{
-    path::{Path, PathBuf},
-    time::Duration,
-};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use indexmap::IndexMap;
 
-use crate::common::{tool_data::CommonToolData, traits::ResultEntry};
+use crate::common::tool_data::CommonToolData;
+use crate::common::traits::ResultEntry;
 
 #[derive(Clone, Debug)]
 pub struct FolderEntry {

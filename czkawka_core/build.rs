@@ -18,15 +18,18 @@ fn main() {
         .args(["rev-parse", "HEAD"])
         .output()
         .ok()
-        .and_then(|output| {
-            if output.status.success() {
-                String::from_utf8(output.stdout).ok()
-            } else {
-                None
-            }
-        })
+        .and_then(|output| if output.status.success() { String::from_utf8(output.stdout).ok() } else { None })
         .map_or_else(|| "<unknown>".to_string(), |s| s.trim().to_string());
     println!("cargo:rustc-env=CZKAWKA_GIT_COMMIT={git_commit}");
+
+    // A commit change only touches .git/HEAD, so without this the cached rlib keeps the old hash.
+    if let Ok(output) = std::process::Command::new("git").args(["rev-parse", "--absolute-git-dir"]).output()
+        && output.status.success()
+        && let Ok(git_dir) = String::from_utf8(output.stdout)
+    {
+        let head = std::path::Path::new(git_dir.trim()).join("HEAD");
+        println!("cargo:rerun-if-changed={}", head.display());
+    }
 
     // Get short Git commit hash
     let git_commit_short = if git_commit != "<unknown>" && git_commit.len() >= 10 {
@@ -41,25 +44,21 @@ fn main() {
         .args(["log", "-1", "--format=%cd", "--date=format:%Y-%m-%d"])
         .output()
         .ok()
-        .and_then(|output| {
-            if output.status.success() {
-                String::from_utf8(output.stdout).ok()
-            } else {
-                None
-            }
-        })
+        .and_then(|output| if output.status.success() { String::from_utf8(output.stdout).ok() } else { None })
         .map_or_else(|| "<unknown>".to_string(), |s| s.trim().to_string());
     println!("cargo:rustc-env=CZKAWKA_GIT_COMMIT_DATE={git_commit_date}");
 
     // Official build flag
+    // fork: fork-branding - rebuild when the release script changes the marker
+    println!("cargo:rerun-if-env-changed=CZKAWKA_OFFICIAL_BUILD");
     if std::env::var("CZKAWKA_OFFICIAL_BUILD") == Ok("1".to_string()) {
         println!("cargo:rustc-env=CZKAWKA_OFFICIAL_BUILD=1");
     } else {
         println!("cargo:rustc-env=CZKAWKA_OFFICIAL_BUILD=0");
     }
 
-    let using_cranelift = std::env::var("CARGO_PROFILE_DEV_CODEGEN_BACKEND").as_deref() == Ok("cranelift")
-        || std::env::var("CARGO_PROFILE_RELEASE_CODEGEN_BACKEND").as_deref() == Ok("cranelift");
+    let using_cranelift =
+        std::env::var("CARGO_PROFILE_DEV_CODEGEN_BACKEND").as_deref() == Ok("cranelift") || std::env::var("CARGO_PROFILE_RELEASE_CODEGEN_BACKEND").as_deref() == Ok("cranelift");
 
     if using_cranelift {
         println!("cargo:rustc-env=USING_CRANELIFT=1");

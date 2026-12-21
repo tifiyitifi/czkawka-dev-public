@@ -1,10 +1,17 @@
 import { SelectableTableView } from "../components/selectable_tree_view.slint";
+import { ImagesWithQrList } from "../features/images_with_qr/list.slint";
+import { SimilarImagesAntiDuplList } from "../features/similar_images_antidupl/list.slint";
+import { SimilarImagesList } from "../features/thumbnail_grid/similar_images_list.slint";
 import { ActiveTab, SingleMainListModel } from "../globals/common.slint";
+import { SettingsList } from "settings_list.slint";
 import { GuiState } from "../globals/gui_state.slint";
 import { About } from "about.slint";
 import { Settings } from "../globals/settings.slint";
 
+// fork: thumbnail-grid
+
 export component MainList {
+    callback show_clean_cache_popup();
     callback show_other_apps_popup();
 
     in property <length> main_window_width;
@@ -30,6 +37,9 @@ export component MainList {
         {checked: false, focused_row: false, header_row: false, filled_header_row: false, val_str: ["Similar", "500KB", "100x100", "witasphere", "/Xd1/Imagerren2", "25.11.1991"], val_int: []},
         {checked: true, focused_row: false, header_row: false, filled_header_row: false, val_str: ["Similar", "500KB", "100x100", "lokkaler", "/Xd1/Vide2", "01.23.1911"], val_int: []}
     ];
+    in-out property <[SingleMainListModel]> images_with_qr_model: [];
+    // fork: similar-images-antidupl
+    in-out property <[SingleMainListModel]> similar_images_antidupl_model: [];
     in-out property <[SingleMainListModel]> similar_videos_model: [];
     in-out property <[SingleMainListModel]> similar_music_model: [];
     in-out property <[SingleMainListModel]> invalid_symlinks_model: [];
@@ -49,9 +59,6 @@ export component MainList {
         height: parent.height;
         columns <=> Settings.duplicates_column_name;
         column_sizes <=> Settings.duplicates_column_size;
-        column_weights <=> Settings.duplicates_column_weights;
-        column_locked <=> Settings.duplicates_column_locked;
-        fill_mode: Settings.fill_column_widths;
         values <=> duplicate_files_model;
         parentPathIdx: GuiState.duplicate_data_idx[0];
         fileNameIdx: GuiState.duplicate_data_idx[1];
@@ -70,9 +77,6 @@ export component MainList {
         height: parent.height;
         columns <=> Settings.empty_folders_column_name;
         column_sizes <=> Settings.empty_folders_column_size;
-        column_weights <=> Settings.empty_folders_column_weights;
-        column_locked <=> Settings.empty_folders_column_locked;
-        fill_mode: Settings.fill_column_widths;
         values <=> empty_folder_model;
         parentPathIdx: GuiState.empty_folders_data_idx[0];
         fileNameIdx: GuiState.empty_folders_data_idx[1];
@@ -91,9 +95,6 @@ export component MainList {
         height: parent.height;
         columns <=> Settings.big_files_column_name;
         column_sizes <=> Settings.big_files_column_size;
-        column_weights <=> Settings.big_files_column_weights;
-        column_locked <=> Settings.big_files_column_locked;
-        fill_mode: Settings.fill_column_widths;
         values <=> big_files_model;
         parentPathIdx: GuiState.big_files_data_idx[0];
         fileNameIdx: GuiState.big_files_data_idx[1];
@@ -112,9 +113,6 @@ export component MainList {
         height: parent.height;
         columns <=> Settings.empty_files_column_name;
         column_sizes <=> Settings.empty_files_column_size;
-        column_weights <=> Settings.empty_files_column_weights;
-        column_locked <=> Settings.empty_files_column_locked;
-        fill_mode: Settings.fill_column_widths;
         values <=> empty_files_model;
         parentPathIdx: GuiState.empty_files_data_idx[0];
         fileNameIdx: GuiState.empty_files_data_idx[1];
@@ -133,9 +131,6 @@ export component MainList {
         height: parent.height;
         columns <=> Settings.temporary_files_column_name;
         column_sizes <=> Settings.temporary_files_column_size;
-        column_weights <=> Settings.temporary_files_column_weights;
-        column_locked <=> Settings.temporary_files_column_locked;
-        fill_mode: Settings.fill_column_widths;
         values <=> temporary_files_model;
         parentPathIdx: GuiState.temporary_files_data_idx[0];
         fileNameIdx: GuiState.temporary_files_data_idx[1];
@@ -146,25 +141,15 @@ export component MainList {
         sort_available: !working;
     }
 
-    similar_images := SelectableTableView {
+    // fork: thumbnail-grid
+    similar_images := SimilarImagesList {
+        visible: GuiState.active_tab == ActiveTab.SimilarImages;
+        width: parent.width;
+        height: parent.height;
         main_window_width: root.main_window_width;
         main_window_height: root.main_window_height;
-        visible: GuiState.active_tab == ActiveTab.SimilarImages;
-        min-width: 200px;
-        height: parent.height;
-        columns <=> Settings.similar_images_column_name;
-        column_sizes <=> Settings.similar_images_column_size;
-        column_weights <=> Settings.similar_images_column_weights;
-        column_locked <=> Settings.similar_images_column_locked;
-        fill_mode: Settings.fill_column_widths;
         values <=> similar_images_model;
-        parentPathIdx: GuiState.similar_images_data_idx[0];
-        fileNameIdx: GuiState.similar_images_data_idx[1];
-        previewImageIdx: GuiState.similar_images_data_idx[2];
-        topLeftCropIdx: GuiState.similar_images_data_idx[3];
-        originalWidthIdx: GuiState.similar_images_data_idx[4];
-        originalHeightIdx: GuiState.similar_images_data_idx[5];
-        sort_available: !working;
+        working: root.working;
     }
 
     similar_videos := SelectableTableView {
@@ -175,9 +160,6 @@ export component MainList {
         height: parent.height;
         columns <=> Settings.similar_videos_column_name;
         column_sizes <=> Settings.similar_videos_column_size;
-        column_weights <=> Settings.similar_videos_column_weights;
-        column_locked <=> Settings.similar_videos_column_locked;
-        fill_mode: Settings.fill_column_widths;
         values <=> similar_videos_model;
         parentPathIdx: GuiState.similar_videos_data_idx[0];
         fileNameIdx: GuiState.similar_videos_data_idx[1];
@@ -196,9 +178,6 @@ export component MainList {
         height: parent.height;
         columns <=> Settings.similar_music_column_name;
         column_sizes <=> Settings.similar_music_column_size;
-        column_weights <=> Settings.similar_music_column_weights;
-        column_locked <=> Settings.similar_music_column_locked;
-        fill_mode: Settings.fill_column_widths;
         values <=> similar_music_model;
         parentPathIdx: GuiState.similar_music_data_idx[0];
         fileNameIdx: GuiState.similar_music_data_idx[1];
@@ -217,9 +196,6 @@ export component MainList {
         height: parent.height;
         columns <=> Settings.invalid_symlink_column_name;
         column_sizes <=> Settings.invalid_symlink_column_size;
-        column_weights <=> Settings.invalid_symlink_column_weights;
-        column_locked <=> Settings.invalid_symlink_column_locked;
-        fill_mode: Settings.fill_column_widths;
         values <=> invalid_symlinks_model;
         parentPathIdx: GuiState.invalid_symlink_data_idx[0];
         fileNameIdx: GuiState.invalid_symlink_data_idx[1];
@@ -230,6 +206,28 @@ export component MainList {
         sort_available: !working;
     }
 
+    // fork: similar-images-antidupl
+    similar_images_antidupl := SimilarImagesAntiDuplList {
+        visible: GuiState.active_tab == ActiveTab.SimilarImagesAntiDupl;
+        width: parent.width;
+        height: parent.height;
+        main_window_width: root.main_window_width;
+        main_window_height: root.main_window_height;
+        values <=> similar_images_antidupl_model;
+        working: root.working;
+    }
+
+    // fork: images-with-qr
+    images_with_qr := ImagesWithQrList {
+        visible: GuiState.active_tab == ActiveTab.ImagesWithQr;
+        width: parent.width;
+        height: parent.height;
+        main_window_width: root.main_window_width;
+        main_window_height: root.main_window_height;
+        values <=> images_with_qr_model;
+        working: root.working;
+    }
+
     broken_files := SelectableTableView {
         main_window_width: root.main_window_width;
         main_window_height: root.main_window_height;
@@ -238,9 +236,6 @@ export component MainList {
         height: parent.height;
         columns <=> Settings.broken_files_column_name;
         column_sizes <=> Settings.broken_files_column_size;
-        column_weights <=> Settings.broken_files_column_weights;
-        column_locked <=> Settings.broken_files_column_locked;
-        fill_mode: Settings.fill_column_widths;
         values <=> broken_files_model;
         parentPathIdx: GuiState.broken_files_data_idx[0];
         fileNameIdx: GuiState.broken_files_data_idx[1];
@@ -259,9 +254,6 @@ export component MainList {
         height: parent.height;
         columns <=> Settings.bad_extensions_column_name;
         column_sizes <=> Settings.bad_extensions_column_size;
-        column_weights <=> Settings.bad_extensions_column_weights;
-        column_locked <=> Settings.bad_extensions_column_locked;
-        fill_mode: Settings.fill_column_widths;
         values <=> bad_extensions_model;
         parentPathIdx: GuiState.bad_extensions_data_idx[0];
         fileNameIdx: GuiState.bad_extensions_data_idx[1];
@@ -280,9 +272,6 @@ export component MainList {
         height: parent.height;
         columns <=> Settings.exif_remover_column_name;
         column_sizes <=> Settings.exif_remover_column_size;
-        column_weights <=> Settings.exif_remover_column_weights;
-        column_locked <=> Settings.exif_remover_column_locked;
-        fill_mode: Settings.fill_column_widths;
         values <=> exif_remover_model;
         parentPathIdx: GuiState.exif_remover_data_idx[0];
         fileNameIdx: GuiState.exif_remover_data_idx[1];
@@ -301,9 +290,6 @@ export component MainList {
         height: parent.height;
         columns <=> Settings.video_optimizer_column_name;
         column_sizes <=> Settings.video_optimizer_column_size;
-        column_weights <=> Settings.video_optimizer_column_weights;
-        column_locked <=> Settings.video_optimizer_column_locked;
-        fill_mode: Settings.fill_column_widths;
         values <=> video_optimizer_model;
         parentPathIdx: GuiState.video_optimizer_data_idx[0];
         fileNameIdx: GuiState.video_optimizer_data_idx[1];
@@ -322,9 +308,6 @@ export component MainList {
         height: parent.height;
         columns <=> Settings.bad_names_column_name;
         column_sizes <=> Settings.bad_names_column_size;
-        column_weights <=> Settings.bad_names_column_weights;
-        column_locked <=> Settings.bad_names_column_locked;
-        fill_mode: Settings.fill_column_widths;
         values <=> bad_names_model;
         parentPathIdx: GuiState.bad_names_data_idx[0];
         fileNameIdx: GuiState.bad_names_data_idx[1];
@@ -335,6 +318,14 @@ export component MainList {
         sort_available: !working;
     }
 
+
+    settings_list := SettingsList {
+        visible: GuiState.active_tab == ActiveTab.Settings;
+
+        show_clean_cache_popup() => {
+            root.show_clean_cache_popup();
+        }
+    }
 
     about_app := About {
         visible: GuiState.active_tab == ActiveTab.About;
@@ -350,6 +341,9 @@ export component MainList {
             empty_folders.reset_selection();
         } else if (active_tab == ActiveTab.SimilarImages) {
             similar_images.reset_selection();
+        } else if (active_tab == ActiveTab.SimilarImagesAntiDupl) {
+            // fork: similar-images-antidupl
+            similar_images_antidupl.reset_selection();
         } else if (active_tab == ActiveTab.BadExtensions) {
             bad_extensions.reset_selection();
         } else if (active_tab == ActiveTab.BigFiles) {
@@ -364,6 +358,9 @@ export component MainList {
             similar_music.reset_selection();
         } else if (active_tab == ActiveTab.InvalidSymlinks) {
             invalid_symlink.reset_selection();
+        } else if (active_tab == ActiveTab.ImagesWithQr) {
+            // fork: images-with-qr
+            images_with_qr.reset_selection();
         } else if (active_tab == ActiveTab.BrokenFiles) {
             broken_files.reset_selection();
         } else if (active_tab == ActiveTab.ExifRemover) {
@@ -372,10 +369,21 @@ export component MainList {
             video_optimizer.reset_selection();
         } else if (active_tab == ActiveTab.BadNames) {
             bad_names.reset_selection();
-        } else if (active_tab == ActiveTab.DiskUsage || active_tab == ActiveTab.FileSearch || active_tab == ActiveTab.Settings || active_tab == ActiveTab.About) {
+        } else if (active_tab == ActiveTab.DiskUsage || active_tab == ActiveTab.Settings || active_tab == ActiveTab.About) {
             // These tabs have no results list
         } else {
             debug("Non handled reset selection in main_lists.slint");
+        }
+    }
+
+    // fork: thumbnail-grid - scroll the previewed row back into view
+    public function locate_row(active_tab: ActiveTab, idx: int) {
+        if (active_tab == ActiveTab.SimilarImages) {
+            similar_images.locate_row(idx);
+        } else if (active_tab == ActiveTab.SimilarImagesAntiDupl) {
+            similar_images_antidupl.locate_row(idx);
+        } else if (active_tab == ActiveTab.ImagesWithQr) {
+            images_with_qr.locate_row(idx);
         }
     }
 
@@ -386,6 +394,9 @@ export component MainList {
             empty_folders.scan_started();
         } else if (GuiState.active_tab == ActiveTab.SimilarImages) {
             similar_images.scan_started();
+        } else if (GuiState.active_tab == ActiveTab.SimilarImagesAntiDupl) {
+            // fork: similar-images-antidupl
+            similar_images_antidupl.scan_started();
         } else if (GuiState.active_tab == ActiveTab.BadExtensions) {
             bad_extensions.scan_started();
         } else if (GuiState.active_tab == ActiveTab.BigFiles) {
@@ -400,6 +411,9 @@ export component MainList {
             similar_music.scan_started();
         } else if (GuiState.active_tab == ActiveTab.InvalidSymlinks) {
             invalid_symlink.scan_started();
+        } else if (GuiState.active_tab == ActiveTab.ImagesWithQr) {
+            // fork: images-with-qr
+            images_with_qr.scan_started();
         } else if (GuiState.active_tab == ActiveTab.BrokenFiles) {
             broken_files.scan_started();
         } else if (GuiState.active_tab == ActiveTab.ExifRemover) {
@@ -408,7 +422,7 @@ export component MainList {
             video_optimizer.scan_started();
         } else if (GuiState.active_tab == ActiveTab.BadNames) {
             bad_names.scan_started();
-        } else if (GuiState.active_tab == ActiveTab.DiskUsage || GuiState.active_tab == ActiveTab.FileSearch || GuiState.active_tab == ActiveTab.Settings || GuiState.active_tab == ActiveTab.About) {
+        } else if (GuiState.active_tab == ActiveTab.DiskUsage || GuiState.active_tab == ActiveTab.Settings || GuiState.active_tab == ActiveTab.About) {
             // These tabs have no results list
         } else {
             debug("Non handled scan started in main_lists.slint");

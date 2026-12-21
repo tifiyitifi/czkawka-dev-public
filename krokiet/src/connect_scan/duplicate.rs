@@ -1,32 +1,21 @@
 use std::thread;
 
-use czkawka_core::{
-    common::{
-        consts::DEFAULT_THREAD_SIZE,
-        format_time,
-        model::CheckingMethod,
-        split_path, split_path_compare,
-        tool_data::CommonData,
-        traits::{ResultEntry, Search},
-    },
-    tools::{
-        duplicate,
-        duplicate::{DuplicateEntry, DuplicateFinder, DuplicateFinderParameters},
-    },
-};
+use czkawka_core::common::consts::DEFAULT_THREAD_SIZE;
+use czkawka_core::common::model::CheckingMethod;
+use czkawka_core::common::tool_data::CommonData;
+use czkawka_core::common::traits::{ResultEntry, Search};
+use czkawka_core::common::{format_time, split_path, split_path_compare};
+use czkawka_core::tools::duplicate;
+use czkawka_core::tools::duplicate::{DuplicateEntry, DuplicateFinder, DuplicateFinderParameters};
 use humansize::{BINARY, format_size};
 use rayon::prelude::*;
-use slint::{SharedString, Weak};
+use slint::{ComponentHandle, SharedString, Weak};
 
-use crate::{
-    ActiveTab, MainWindow,
-    common::{MAX_INT_DATA_DUPLICATE_FILES, MAX_STR_DATA_DUPLICATE_FILES, split_u64_into_i32s},
-    connect_scan::{
-        MessagesData, PlainRow, RowContent, ScanData, finish_scan, get_dt_timestamp_string, get_text_messages,
-        grouped_rows, reset_selection_at_end, rows_into_model, set_common_settings, set_tab_info_text,
-    },
-    flk,
+use crate::common::{MAX_INT_DATA_DUPLICATE_FILES, MAX_STR_DATA_DUPLICATE_FILES, split_u64_into_i32s};
+use crate::connect_scan::{
+    MessagesData, PlainRow, RowContent, ScanData, get_dt_timestamp_string, get_text_messages, grouped_rows, reset_selection_at_end, rows_into_model, set_common_settings,
 };
+use crate::{ActiveTab, GuiState, MainWindow, flk};
 
 pub(crate) fn scan_duplicates(a: Weak<MainWindow>, sd: ScanData) {
     thread::Builder::new()
@@ -45,7 +34,7 @@ pub(crate) fn scan_duplicates(a: Weak<MainWindow>, sd: ScanData) {
             );
             let mut tool = DuplicateFinder::new(params);
 
-            set_common_settings(&mut tool, &sd.custom_settings);
+            set_common_settings(&mut tool, &sd.custom_settings, &sd.stop_flag);
             tool.search(&sd.stop_flag, Some(&sd.progress_sender));
             let (critical, messages) = get_text_messages(&tool);
 
@@ -63,48 +52,25 @@ pub(crate) fn scan_duplicates(a: Weak<MainWindow>, sd: ScanData) {
                     }
                     CheckingMethod::Name | CheckingMethod::Size | CheckingMethod::SizeName => {
                         let values: Vec<_> = match tool.get_params().check_method {
-                            CheckingMethod::Name => tool
-                                .get_files_with_identical_name_referenced()
-                                .values()
-                                .cloned()
-                                .collect(),
-                            CheckingMethod::Size => tool
-                                .get_files_with_identical_size_referenced()
-                                .values()
-                                .cloned()
-                                .collect(),
-                            CheckingMethod::SizeName => tool
-                                .get_files_with_identical_size_names_referenced()
-                                .values()
-                                .cloned()
-                                .collect(),
+                            CheckingMethod::Name => tool.get_files_with_identical_name_referenced().values().cloned().collect(),
+                            CheckingMethod::Size => tool.get_files_with_identical_size_referenced().values().cloned().collect(),
+                            CheckingMethod::SizeName => tool.get_files_with_identical_size_names_referenced().values().cloned().collect(),
                             _ => unreachable!("Invalid check method."),
                         };
-                        vector = values
-                            .into_iter()
-                            .map(|(original, other)| (Some(original), other))
-                            .collect::<Vec<_>>();
+                        vector = values.into_iter().map(|(original, other)| (Some(original), other)).collect::<Vec<_>>();
                     }
                     _ => unreachable!("Invalid check method."),
                 }
             } else {
                 match tool.get_params().check_method {
                     CheckingMethod::Hash => {
-                        vector = tool
-                            .get_files_sorted_by_hash()
-                            .values()
-                            .flatten()
-                            .cloned()
-                            .map(|items| (None, items))
-                            .collect::<Vec<_>>();
+                        vector = tool.get_files_sorted_by_hash().values().flatten().cloned().map(|items| (None, items)).collect::<Vec<_>>();
                     }
                     CheckingMethod::Name | CheckingMethod::Size | CheckingMethod::SizeName => {
                         let values: Vec<_> = match tool.get_params().check_method {
                             CheckingMethod::Name => tool.get_files_sorted_by_names().values().cloned().collect(),
                             CheckingMethod::Size => tool.get_files_sorted_by_size().values().cloned().collect(),
-                            CheckingMethod::SizeName => {
-                                tool.get_files_sorted_by_size_name().values().cloned().collect()
-                            }
+                            CheckingMethod::SizeName => tool.get_files_sorted_by_size_name().values().cloned().collect(),
                             _ => unreachable!("Invalid check method."),
                         };
                         vector = values.into_iter().map(|items| (None, items)).collect::<Vec<_>>();
@@ -120,49 +86,20 @@ pub(crate) fn scan_duplicates(a: Weak<MainWindow>, sd: ScanData) {
             let info = tool.get_information();
             let stopped_search = tool.get_stopped_search();
             let (duplicates_number, groups_number, lost_space) = match tool.get_check_method() {
-                CheckingMethod::Hash => (
-                    info.number_of_duplicated_files_by_hash,
-                    info.number_of_groups_by_hash,
-                    info.lost_space_by_hash,
-                ),
-                CheckingMethod::Name => (
-                    info.number_of_duplicated_files_by_name,
-                    info.number_of_groups_by_name,
-                    0,
-                ),
-                CheckingMethod::Size => (
-                    info.number_of_duplicated_files_by_size,
-                    info.number_of_groups_by_size,
-                    info.lost_space_by_size,
-                ),
-                CheckingMethod::SizeName => (
-                    info.number_of_duplicated_files_by_size_name,
-                    info.number_of_groups_by_size_name,
-                    info.lost_space_by_size,
-                ),
+                CheckingMethod::Hash => (info.number_of_duplicated_files_by_hash, info.number_of_groups_by_hash, info.lost_space_by_hash),
+                CheckingMethod::Name => (info.number_of_duplicated_files_by_name, info.number_of_groups_by_name, 0),
+                CheckingMethod::Size => (info.number_of_duplicated_files_by_size, info.number_of_groups_by_size, info.lost_space_by_size),
+                CheckingMethod::SizeName => (info.number_of_duplicated_files_by_size_name, info.number_of_groups_by_size_name, info.lost_space_by_size),
                 _ => unreachable!("invalid check method {:?}", tool.get_check_method()),
             };
-            sd.shared_models
-                .lock()
-                .expect("Mutex poisoned")
-                .shared_duplication_state = Some(tool);
+            sd.shared_models.lock().expect("Mutex poisoned").shared_duplication_state = Some(tool);
 
             let messages_data = MessagesData { critical, messages };
 
             vector.reverse();
             let rows = grouped_rows(vector, prepare_data_model_duplicates);
             a.upgrade_in_event_loop(move |app| {
-                write_duplicate_results(
-                    &app,
-                    rows,
-                    messages_data,
-                    info,
-                    sd,
-                    stopped_search,
-                    duplicates_number,
-                    groups_number,
-                    lost_space,
-                );
+                write_duplicate_results(&app, rows, messages_data, info, sd, stopped_search, duplicates_number, groups_number, lost_space);
             })
         })
         .expect("Cannot start thread - not much we can do here");
@@ -179,10 +116,11 @@ fn write_duplicate_results(
     lost_space: u64,
 ) {
     let scanning_time_str = format_time(info.scanning_time);
+    let successful = messages_data.critical.is_none() && !stopped_search;
 
     app.set_duplicate_files_model(rows_into_model(rows));
     if let Some(critical) = messages_data.critical {
-        finish_scan(app, ActiveTab::DuplicateFiles, critical.into());
+        app.invoke_scan_ended(critical.into());
     } else {
         if !stopped_search && sd.basic_settings.play_audio_on_scan_completion {
             sd.audio_player.play_scan_completed();
@@ -206,10 +144,13 @@ fn write_duplicate_results(
         if !stopped_search && sd.basic_settings.show_notification_on_scan_completion {
             crate::notification_manager::send_scan_completed_notification("Duplicate Files", &result_message);
         }
-        finish_scan(app, ActiveTab::DuplicateFiles, result_message.into());
+        app.invoke_scan_ended(result_message.into());
     }
-    set_tab_info_text(app, ActiveTab::DuplicateFiles, messages_data.messages);
+    app.global::<GuiState>().set_info_text(messages_data.messages.into());
     reset_selection_at_end(app, ActiveTab::DuplicateFiles);
+    if successful {
+        crate::features::session::save(app, ActiveTab::DuplicateFiles, &sd.custom_settings, &sd.shared_models);
+    }
 }
 fn prepare_data_model_duplicates(fe: DuplicateEntry) -> RowContent {
     let (directory, file) = split_path(fe.get_path());
@@ -222,8 +163,7 @@ fn prepare_data_model_duplicates(fe: DuplicateEntry) -> RowContent {
     let data_model_str = data_model_str_arr.to_vec();
     let modification_split = split_u64_into_i32s(fe.get_modified_date());
     let size_split = split_u64_into_i32s(fe.size);
-    let data_model_int_arr: [i32; MAX_INT_DATA_DUPLICATE_FILES] =
-        [modification_split.0, modification_split.1, size_split.0, size_split.1];
+    let data_model_int_arr: [i32; MAX_INT_DATA_DUPLICATE_FILES] = [modification_split.0, modification_split.1, size_split.0, size_split.1];
     let data_model_int = data_model_int_arr.to_vec();
     (data_model_str, data_model_int)
 }

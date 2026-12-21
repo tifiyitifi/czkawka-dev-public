@@ -20,7 +20,6 @@ export global Settings {
     in-out property <int> visible_tools_count: 0;
     in-out property <bool> load_windows_size_at_startup: true;
     in-out property <bool> load_tabs_sizes_at_startup: true;
-    in-out property <bool> fill_column_widths: true;
     in-out property <float> manual_application_scale: 1.0;
     in-out property <bool> use_manual_application_scale: false;
     in-out property <string> excluded_items: "Excluded items";
@@ -41,9 +40,15 @@ export global Settings {
     in-out property <string> duplicate_minimal_hash_cache_size;
     in-out property <string> duplicate_minimal_prehash_cache_size;
     in-out property <bool> similar_images_show_image_preview;
+    // fork: thumbnail-grid
+    in-out property <bool> similar_images_grid_view: false;
+    // fork: images-with-qr
+    in-out property <bool> images_with_qr_grid_view: false;
 
     in-out property <bool> video_thumbnails_preview;
     in-out property <bool> clear_unused_video_thumbnails;
+    in-out property <float> bottom_panel_height: 180;
+    in-out property <float> bottom_panel_height_min: 80;
 
 
     // Video Thumbnails Global Settings
@@ -72,8 +77,37 @@ export global Settings {
     in-out property <string> similar_images_sub_geometric_invariance_value: "Off";
     in-out property <float> similar_images_sub_max_similarity: 40;
     in-out property <float> similar_images_sub_current_similarity: 20;
+    // fork: images-with-qr
+    in-out property <bool> images_with_qr_scan_archives: false;
+    in-out property <bool> images_with_qr_group_by_archive: true;
+    in-out property <bool> images_with_qr_compare_within_archive: false;
+    in-out property <bool> images_with_qr_compare_across_archives: false;
     in-out property <bool> similar_images_sub_ignore_same_size: false;
     in-out property <bool> similar_images_sub_ignore_same_resolution: false;
+    // fork: similar-images-antidupl
+    in-out property <float> similar_images_antidupl_max_difference: 50;
+    in-out property <float> similar_images_antidupl_current_difference: 5;
+    in-out property <bool> similar_images_antidupl_detect_transformations: false;
+    in-out property <bool> similar_images_antidupl_ignore_same_size: false;
+    in-out property <bool> similar_images_antidupl_ignore_same_resolution: false;
+    in-out property <bool> similar_images_antidupl_dry_run: false;
+    in-out property <bool> similar_images_antidupl_grid_view: true;
+    in-out property <bool> similar_images_antidupl_compare_vertical: false;
+    in-out property <bool> similar_images_antidupl_prepare_compare_groups: true;
+    in-out property <float> similar_images_antidupl_compare_image_share: 0.65;
+    in-out property <float> similar_images_antidupl_thumbnail_size: 128;
+    in-out property <float> similar_images_antidupl_thumbnail_size_min: 64;
+    in-out property <float> similar_images_antidupl_thumbnail_size_max: 256;
+    in-out property <bool> similar_images_antidupl_history_enabled: true;
+    in-out property <float> similar_images_antidupl_history_max_entries: 10;
+    in-out property <float> similar_images_antidupl_history_max_entries_min: 1;
+    in-out property <float> similar_images_antidupl_history_max_entries_max: 100;
+    in-out property <bool> similar_images_antidupl_history_load_last: false;
+    in-out property <bool> similar_images_antidupl_auto_save_path_config: true;
+    in-out property <float> similar_images_antidupl_path_config_max_entries: 50;
+    in-out property <float> similar_images_antidupl_path_config_max_entries_min: 5;
+    in-out property <float> similar_images_antidupl_path_config_max_entries_max: 200;
+    in-out property <string> similar_images_antidupl_hotkeys: "";
 
     // Duplicates
     in-out property <[string]> duplicates_sub_check_method: ["Hash", "Size", "Name", "Size and Name"];
@@ -272,6 +306,9 @@ export global Settings {
     // Notifications
     in-out property <bool> show_notification_on_scan_completion: false;
 
+    // fork: result-selection
+    in-out property <bool> show_shift_mark_confirmation: true;
+
     // Select popup visibility - global (not per-preset)
     in-out property <bool> select_show_oldest: true;
     in-out property <bool> select_show_newest: true;
@@ -297,62 +334,36 @@ export global Settings {
 
     in-out property <[string]> duplicates_column_name: ["Selection", "Size", "File Name", "Path", "Modification Date"];
     in-out property <[length]> duplicates_column_size: [35px, size_px, name_px, path_px, mod_px];
-    in-out property <[length]> duplicates_column_weights: [35px, size_px, name_px, path_px, mod_px];
-    in-out property <[bool]> duplicates_column_locked: [false, true, false, false, true];
     in-out property <[string]> empty_folders_column_name: ["Selection", "Folder Name", "Path", "Modification Date"];
     in-out property <[length]> empty_folders_column_size: [35px, name_px, path_px, mod_px];
-    in-out property <[length]> empty_folders_column_weights: [35px, name_px, path_px, mod_px];
-    in-out property <[bool]> empty_folders_column_locked: [false, false, false, true];
     in-out property <[string]> big_files_column_name: ["Selection", "Size", "File Name", "Path", "Modification Date"];
     in-out property <[length]> big_files_column_size: [35px, size_px, name_px, path_px, mod_px];
-    in-out property <[length]> big_files_column_weights: [35px, size_px, name_px, path_px, mod_px];
-    in-out property <[bool]> big_files_column_locked: [false, true, false, false, true];
     in-out property <[string]> empty_files_column_name: ["Selection", "File Name", "Path", "Modification Date"];
     in-out property <[length]> empty_files_column_size: [35px, name_px, path_px, mod_px];
-    in-out property <[length]> empty_files_column_weights: [35px, name_px, path_px, mod_px];
-    in-out property <[bool]> empty_files_column_locked: [false, true, false, false, true];
     in-out property <[string]> temporary_files_column_name: ["Selection", "Size", "File Name", "Path", "Modification Date"];
     in-out property <[length]> temporary_files_column_size: [35px, size_px, name_px, path_px, mod_px];
-    in-out property <[length]> temporary_files_column_weights: [35px, size_px, name_px, path_px, mod_px];
-    in-out property <[bool]> temporary_files_column_locked: [false, true, false, false, true];
     in-out property <[string]> similar_images_column_name: ["Selection", "Similarity", "Size", "Dimensions", "File Name", "Path", "Modification Date"];
     in-out property <[length]> similar_images_column_size: [35px, 80px, 80px, 80px, name_px, path_px, mod_px];
-    in-out property <[length]> similar_images_column_weights: [35px, 80px, 80px, 80px, name_px, path_px, mod_px];
-    in-out property <[bool]> similar_images_column_locked: [false, false, false, false, false, false, true];
+    // fork: similar-images-antidupl
+    in-out property <[string]> similar_images_antidupl_column_name: ["Selection", "Difference", "Size", "Dimensions", "File Name", "Path", "Modification Date"];
+    in-out property <[length]> similar_images_antidupl_column_size: [35px, 80px, 80px, 80px, name_px, path_px, mod_px];
     in-out property <[string]> similar_videos_column_name: ["Selection", "Size", "File Name", "Path", "Dimensions", "Duration", "Bitrate", "Fps", "Codec", "Modification Date"];
     in-out property <[length]> similar_videos_column_size: [35px, size_px, name_px, path_px, 80px, 30px, 30px, 80px, 80px, mod_px];
-    in-out property <[length]> similar_videos_column_weights: [35px, size_px, name_px, path_px, 80px, 30px, 30px, 80px, 80px, mod_px];
-    in-out property <[bool]> similar_videos_column_locked: [false, true, false, false, false, false, false, false, false, true];
     in-out property <[string]> similar_music_column_name: ["Selection", "Size", "File Name", "Title", "Artist", "Year", "Bitrate", "Length", "Genre", "Path", "Modification Date"];
     in-out property <[length]> similar_music_column_size: [35px, size_px, name_px, 80px, 80px, 80px, 80px, 80px, 80px, path_px, mod_px];
-    in-out property <[length]> similar_music_column_weights: [35px, size_px, name_px, 80px, 80px, 80px, 80px, 80px, 80px, path_px, mod_px];
-    in-out property <[bool]> similar_music_column_locked: [false, true, false, false, false, false, false, false, false, false, true];
     in-out property <[string]> invalid_symlink_column_name: ["Selection", "Symlink Name", "Symlink Folder", "Destination Path", "Modification Date"];
     in-out property <[length]> invalid_symlink_column_size: [35px, name_px, path_px, path_px, mod_px];
-    in-out property <[length]> invalid_symlink_column_weights: [35px, name_px, path_px, path_px, mod_px];
-    in-out property <[bool]> invalid_symlink_column_locked: [false, false, false, false, true];
+    // fork: images-with-qr
+    in-out property <[string]> images_with_qr_column_name: ["Selection", "Similarity", "QR Content", "QR Count", "Size", "Dimensions", "File Name", "Path", "Modification Date", ""];
+    in-out property <[length]> images_with_qr_column_size: [35px, 80px, 220px, 70px, size_px, 80px, name_px, path_px, mod_px, 0px];
     in-out property <[string]> broken_files_column_name: ["Selection", "File Name", "Path", "Type of Error", "Size", "Modification Date"];
     in-out property <[length]> broken_files_column_size: [35px, name_px, path_px, 200px, size_px, mod_px];
-    in-out property <[length]> broken_files_column_weights: [35px, name_px, path_px, 200px, size_px, mod_px];
-    in-out property <[bool]> broken_files_column_locked: [false, false, false, false, true, true];
     in-out property <[string]> bad_extensions_column_name: ["Selection", "File Name", "Path", "Current Extension", "Proper Extension"];
     in-out property <[length]> bad_extensions_column_size: [35px, name_px, path_px, 40px, 200px];
-    in-out property <[length]> bad_extensions_column_weights: [35px, name_px, path_px, 40px, 200px];
-    in-out property <[bool]> bad_extensions_column_locked: [false, false, false, false, false];
-    in-out property <[string]> file_search_column_name: ["Selection", "Type", "Name", "Folder", "Size", "Modified"];
-    in-out property <[length]> file_search_column_size: [35px, 50px, name_px, path_px, size_px, mod_px];
-    in-out property <[length]> file_search_column_weights: [35px, 50px, name_px, path_px, size_px, mod_px];
-    in-out property <[bool]> file_search_column_locked: [false, true, false, false, true, true];
     in-out property <[string]> bad_names_column_name: ["Selection", "File Name", "New Name", "Path"];
     in-out property <[length]> bad_names_column_size: [35px, name_px, 300px, path_px];
-    in-out property <[length]> bad_names_column_weights: [35px, name_px, 300px, path_px];
-    in-out property <[bool]> bad_names_column_locked: [false, false, false, false];
     in-out property <[string]> exif_remover_column_name: ["Selection", "Size", "File Name", "Path", "EXIF Tags", "Modification Date"];
     in-out property <[length]> exif_remover_column_size: [35px, size_px, name_px, path_px, 300px, mod_px];
-    in-out property <[length]> exif_remover_column_weights: [35px, size_px, name_px, path_px, 300px, mod_px];
-    in-out property <[bool]> exif_remover_column_locked: [false, true, false, false, false, true];
     in-out property <[string]> video_optimizer_column_name: ["Selection", "Size", "File Name", "Path", "Codec", "Dimensions", "New Dimensions", "Length", "Bitrate", "Modification Date"];
     in-out property <[length]> video_optimizer_column_size: [35px, size_px, name_px, path_px, 100px, 120px, 160px, 90px, 100px, mod_px];
-    in-out property <[length]> video_optimizer_column_weights: [35px, size_px, name_px, path_px, 100px, 120px, 160px, 90px, 100px, mod_px];
-    in-out property <[bool]> video_optimizer_column_locked: [false, true, false, false, false, false, false, false, false, true];
 }

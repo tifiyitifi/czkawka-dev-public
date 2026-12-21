@@ -1,0 +1,139 @@
+import { CheckBox } from "std-widgets.slint";
+import { ColorPalette } from "../../globals/color_palette.slint";
+import { FontSizes } from "../../globals/fonts.slint";
+import { Translations } from "../../globals/translations.slint";
+import { AntiDuplCallabler, AntiDuplPathRow } from "actions.slint";
+
+export component PathRow inherits Rectangle {
+    in property <AntiDuplPathRow> item;
+    in property <int> row-index;
+    callback context_menu_requested(length, length);
+    callback marquee_rect(length, length, length, length, bool);
+    callback marquee_ended();
+
+    private property <length> press-x;
+    private property <length> press-y;
+    private property <length> origin-x;
+    private property <length> origin-y;
+    private property <int> origin-row;
+    private property <bool> pressing: false;
+    private property <bool> drawing: false;
+
+    height: 34px;
+    background: item.selected ? ColorPalette.list_view_item_selected_color : ColorPalette.list_view_item_color;
+    border-radius: 4px;
+
+    TouchArea {
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.right && event.kind == PointerEventKind.up) {
+                AntiDuplCallabler.path_row_right_clicked(root.row-index);
+                root.context_menu_requested(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            } else if (event.button == PointerEventButton.left) {
+                if (event.kind == PointerEventKind.down) {
+                    root.pressing = true;
+                    root.drawing = false;
+                    root.press-x = self.mouse-x;
+                    root.press-y = self.mouse-y;
+                    root.origin-x = self.absolute-position.x + self.mouse-x;
+                    root.origin-y = self.absolute-position.y + self.mouse-y;
+                    root.origin-row = root.row-index;
+                } else if (event.kind == PointerEventKind.move && root.pressing) {
+                    if (!root.drawing
+                        && (self.mouse-x > root.press-x + 4px || self.mouse-x < root.press-x - 4px
+                            || self.mouse-y > root.press-y + 4px || self.mouse-y < root.press-y - 4px)) {
+                        root.drawing = true;
+                    }
+                    if (root.drawing) {
+                        root.marquee_rect(root.origin-x, root.origin-y, self.absolute-position.x + self.mouse-x,
+                            self.absolute-position.y + self.mouse-y, true);
+                    }
+                } else if (event.kind == PointerEventKind.up && root.pressing) {
+                    if (root.drawing) {
+                        AntiDuplCallabler.path_marquee_select(root.origin-row, (self.mouse-y - root.press-y) / 1px, event.modifiers.control);
+                        root.marquee_ended();
+                    } else {
+                        AntiDuplCallabler.path_row_clicked(root.row-index, event.modifiers.control, event.modifiers.shift);
+                    }
+                    root.pressing = false;
+                    root.drawing = false;
+                } else if (event.kind == PointerEventKind.cancel) {
+                    root.pressing = false;
+                    root.drawing = false;
+                    root.marquee_ended();
+                }
+            }
+        }
+    }
+
+    HorizontalLayout {
+        padding-right: 6px;
+        spacing: 6px;
+
+        Rectangle {
+            width: 24px;
+            HorizontalLayout {
+                spacing: 4px;
+                alignment: center;
+                VerticalLayout {
+                    width: 3px;
+                    spacing: 3px;
+                    alignment: center;
+                    Rectangle { width: 3px; height: 3px; border-radius: 2px; background: ColorPalette.hint_color; }
+                    Rectangle { width: 3px; height: 3px; border-radius: 2px; background: ColorPalette.hint_color; }
+                    Rectangle { width: 3px; height: 3px; border-radius: 2px; background: ColorPalette.hint_color; }
+                }
+                VerticalLayout {
+                    width: 3px;
+                    spacing: 3px;
+                    alignment: center;
+                    Rectangle { width: 3px; height: 3px; border-radius: 2px; background: ColorPalette.hint_color; }
+                    Rectangle { width: 3px; height: 3px; border-radius: 2px; background: ColorPalette.hint_color; }
+                    Rectangle { width: 3px; height: 3px; border-radius: 2px; background: ColorPalette.hint_color; }
+                }
+            }
+            Tooltip { Text { text: Translations.antidupl_path_grip_tooltip; } }
+            DragArea {
+                allow-copy: true;
+                data: AntiDuplCallabler.to_transfer(item.path);
+            }
+        }
+
+        CheckBox {
+            width: 125px;
+            text: Translations.antidupl_path_rule_same_folder;
+            checked: item.same_folder_only;
+            toggled => {
+                if (!item.selected) { AntiDuplCallabler.path_row_clicked(root.row-index, false, false); }
+                AntiDuplCallabler.set_path_folder_rule(item.same_folder_only ? 0 : 1);
+            }
+        }
+
+        CheckBox {
+            width: 125px;
+            text: Translations.antidupl_path_rule_no_same_folder;
+            checked: item.no_same_folder;
+            toggled => {
+                if (!item.selected) { AntiDuplCallabler.path_row_clicked(root.row-index, false, false); }
+                AntiDuplCallabler.set_path_folder_rule(item.no_same_folder ? 0 : 2);
+            }
+        }
+
+        CheckBox {
+            width: 95px;
+            text: Translations.antidupl_path_rule_recursive;
+            checked: item.recursive;
+            toggled => {
+                if (!item.selected) { AntiDuplCallabler.path_row_clicked(root.row-index, false, false); }
+                AntiDuplCallabler.set_path_recursion(!item.recursive);
+            }
+        }
+
+        Text {
+            text: item.path;
+            overflow: elide;
+            horizontal-stretch: 1.0;
+            vertical-alignment: center;
+            font-size: FontSizes.small;
+        }
+    }
+}
