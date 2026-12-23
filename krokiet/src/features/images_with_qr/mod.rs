@@ -18,7 +18,7 @@ use czkawka_core::common::traits::{ResultEntry, Search};
 use czkawka_core::common::{format_time, split_path};
 use czkawka_core::helpers::messages::MessageLimit;
 use czkawka_core::tools::images_with_qr::archive::{ArchiveMember, member_extension, read_members};
-use czkawka_core::tools::images_with_qr::{ImagesWithQr, QrGroupingOptions, QrImageGroup};
+use czkawka_core::tools::images_with_qr::{ImagesWithQr, QrImageGroup};
 use czkawka_core::tools::similar_images::SimilarImagesParameters;
 use czkawka_core::tools::similar_images::core::get_string_from_similarity;
 use humansize::{BINARY, format_size};
@@ -49,11 +49,7 @@ pub(crate) fn scan_images_with_qr(app: Weak<MainWindow>, scan_data: ScanData) {
             let scan_archives = scan_data.custom_settings.images_with_qr_scan_archives;
             let mut tool = ImagesWithQr::new(params);
             tool.set_scan_archives(scan_archives);
-            tool.set_grouping_options(QrGroupingOptions {
-                group_by_archive: scan_data.custom_settings.images_with_qr_group_by_archive,
-                compare_within_archive: scan_data.custom_settings.images_with_qr_compare_within_archive,
-                compare_across_archives: scan_data.custom_settings.images_with_qr_compare_across_archives,
-            });
+            tool.set_grouping_options(scan_data.custom_settings.images_with_qr_grouping_options());
             set_common_settings(&mut tool, &scan_data.custom_settings, &scan_data.stop_flag);
 
             tool.search(&scan_data.stop_flag, Some(&scan_data.progress_sender));
@@ -133,9 +129,9 @@ fn header_content(group: &QrImageGroup) -> (Vec<SharedString>, Vec<i32>) {
     if modified_date > 0 {
         strings[StrDataImagesWithQr::ModificationDate as usize] = get_dt_timestamp_string(modified_date).into();
     }
-    if let Some(archive_path) = group.archive_path() {
-        strings[StrDataImagesWithQr::Path as usize] = archive_path.to_string_lossy().into_owned().into();
-        strings[StrDataImagesWithQr::Name as usize] = archive_path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default().into();
+    if let Some(scope_path) = group.scope_path.as_deref().or_else(|| group.archive_path()) {
+        strings[StrDataImagesWithQr::Path as usize] = scope_path.to_string_lossy().into_owned().into();
+        strings[StrDataImagesWithQr::Name as usize] = scope_path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default().into();
     }
 
     let mut ints = vec![0; MAX_INT_DATA_IMAGES_WITH_QR];
@@ -420,6 +416,7 @@ mod tests {
             payloads: vec!["https://example.com".to_string()],
             files: Vec::new(),
             compared: true,
+            scope_path: None,
         };
         let model = crate::connect_scan::rows_into_model(rows_for_groups(vec![group], 16));
         let header = model.row_data(0).unwrap();
@@ -445,7 +442,7 @@ mod tests {
             hashes: vec![vec![0; 16]],
             difference: 0,
             archive: Some(ArchiveMember {
-                archive_path,
+                archive_path: archive_path.clone(),
                 archive_size: 100,
                 archive_modified_date: 1_700_000_000,
                 index: 0,
@@ -460,6 +457,7 @@ mod tests {
             payloads: vec!["payload".to_string()],
             files: vec![entry],
             compared: false,
+            scope_path: Some(archive_path),
         };
         let model = crate::connect_scan::rows_into_model(rows_for_groups(vec![group], 16));
         let header = model.row_data(0).unwrap();
@@ -468,6 +466,38 @@ mod tests {
         assert_eq!(header.val_str.row_data(StrDataImagesWithQr::Path as usize).unwrap(), "books/one.cbz");
         assert_eq!(header.val_str.row_data(StrDataImagesWithQr::PayloadCount as usize).unwrap(), "1");
         assert_eq!(header.val_str.row_data(StrDataImagesWithQr::Size as usize).unwrap(), "10 B");
+    }
+
+    #[test]
+    fn a_path_group_header_shows_the_directory() {
+        use czkawka_core::tools::images_with_qr::ImagesWithQrEntry;
+
+        use crate::common::StrDataImagesWithQr;
+
+        let entry = ImagesWithQrEntry {
+            path: std::path::PathBuf::from("/tmp/photos/a.png"),
+            size: 10,
+            width: 10,
+            height: 10,
+            modified_date: 0,
+            payloads: vec!["payload".to_string()],
+            hashes: Vec::new(),
+            difference: 0,
+            archive: None,
+            preview_path: None,
+        };
+        let group = QrImageGroup {
+            payloads: vec!["payload".to_string()],
+            files: vec![entry],
+            compared: false,
+            scope_path: Some(std::path::PathBuf::from("/tmp/photos")),
+        };
+        let model = crate::connect_scan::rows_into_model(rows_for_groups(vec![group], 16));
+        let header = model.row_data(0).unwrap();
+
+        assert_eq!(header.val_str.row_data(StrDataImagesWithQr::Name as usize).unwrap(), "photos");
+        assert_eq!(header.val_str.row_data(StrDataImagesWithQr::Path as usize).unwrap(), "/tmp/photos");
+        assert_eq!(header.val_str.row_data(StrDataImagesWithQr::Similarity as usize).unwrap(), "");
     }
 
     #[test]
@@ -492,11 +522,13 @@ mod tests {
             payloads: vec!["payload".to_string()],
             files: vec![entry.clone()],
             compared: true,
+            scope_path: None,
         };
         let not_compared = QrImageGroup {
             payloads: vec!["payload".to_string()],
             files: vec![entry],
             compared: false,
+            scope_path: None,
         };
 
         let compared_model = crate::connect_scan::rows_into_model(rows_for_groups(vec![compared], 16));
@@ -582,6 +614,7 @@ mod tests {
                 .map(entry)
                 .collect(),
             compared: false,
+            scope_path: Some(archive_path.clone()),
         });
 
         extract_archive_previews_in(tool.get_groups_mut(), temp.path(), None, &std::sync::atomic::AtomicBool::new(false));
@@ -621,7 +654,7 @@ mod tests {
             hashes: vec![vec![0; 16]],
             difference: 0,
             archive: Some(ArchiveMember {
-                archive_path,
+                archive_path: archive_path.clone(),
                 archive_size,
                 archive_modified_date: 0,
                 index: member.index,
@@ -636,6 +669,7 @@ mod tests {
             payloads: vec!["payload".to_string()],
             files: vec![entry],
             compared: false,
+            scope_path: Some(archive_path),
         }];
         let preview_dir = temp.path().join("previews");
         std::fs::create_dir(&preview_dir).unwrap();

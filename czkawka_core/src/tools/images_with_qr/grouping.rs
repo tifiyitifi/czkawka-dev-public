@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use hamming_bitwise_fast::hamming_bitwise_fast;
 
 use crate::common::bk_tree::{BKTree, Metric};
-use crate::tools::images_with_qr::{ImHash, ImagesWithQrEntry, QrGroupingOptions, QrImageGroup};
+use crate::tools::images_with_qr::{ImHash, ImagesWithQrEntry, QrGroupingMode, QrGroupingOptions, QrImageGroup};
 use crate::tools::similar_images::SimilarImagesParameters;
 
 struct Hamming;
@@ -23,70 +23,87 @@ impl Metric<ImHash> for Hamming {
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum BucketKey {
     Archive(PathBuf),
+    Path(PathBuf),
     Payload { payloads: Vec<String>, cluster: bool },
     ArchiveAndPayload { archive: PathBuf, payloads: Vec<String> },
 }
 
 pub(crate) fn group_entries(entries: BTreeMap<String, ImagesWithQrEntry>, params: &SimilarImagesParameters, options: QrGroupingOptions) -> Vec<QrImageGroup> {
-    let has_archive_entries = entries.values().any(|entry| entry.archive.is_some());
+    let archive_scan = entries.values().any(|entry| entry.archive.is_some());
+    let effective_mode = options.effective_mode(archive_scan);
     let mut by_bucket: BTreeMap<BucketKey, Vec<ImagesWithQrEntry>> = BTreeMap::new();
     for mut entry in entries.into_values() {
         entry.payloads.sort();
         entry.payloads.dedup();
-        let key = bucket_key(&entry, options);
+        let key = bucket_key(&entry, options, effective_mode);
         by_bucket.entry(key).or_default().push(entry);
     }
 
     let mut groups = Vec::new();
     for (key, bucket) in by_bucket {
         match key {
-            BucketKey::Archive(_) => {
+            BucketKey::Archive(archive) => {
                 let payloads = union_payloads(&bucket);
-                groups.push(make_group(payloads, bucket, false));
+                groups.push(make_group(payloads, bucket, false, Some(archive)));
+            }
+            BucketKey::Path(path) => {
+                let payloads = union_payloads(&bucket);
+                groups.push(make_group(payloads, bucket, false, Some(path)));
             }
             BucketKey::Payload { payloads, cluster } => {
                 if cluster {
-                    groups.extend(cluster_bucket(payloads, bucket, params.max_difference));
+                    groups.extend(cluster_bucket(payloads, bucket, params.max_difference, None));
                 } else {
-                    groups.push(make_group(payloads, bucket, false));
+                    groups.push(make_group(payloads, bucket, false, None));
                 }
             }
-            BucketKey::ArchiveAndPayload { payloads, .. } => {
-                groups.extend(cluster_bucket(payloads, bucket, params.max_difference));
+            BucketKey::ArchiveAndPayload { archive, payloads } => {
+                groups.extend(cluster_bucket(payloads, bucket, params.max_difference, Some(archive)));
             }
         }
     }
 
-    let archive_scoped = has_archive_entries && (options.group_by_archive || (options.compare_within_archive && !options.compare_across_archives));
-    sort_groups(&mut groups, archive_scoped);
+    let path_scoped = effective_mode == QrGroupingMode::Path
+        || (archive_scan && effective_mode == QrGroupingMode::VisualHash && options.compare_within_archive && !options.compare_across_archives);
+    sort_groups(&mut groups, path_scoped);
     groups
 }
 
-fn bucket_key(entry: &ImagesWithQrEntry, options: QrGroupingOptions) -> BucketKey {
-    let Some(member) = &entry.archive else {
-        return BucketKey::Payload {
-            payloads: entry.payloads.clone(),
-            cluster: true,
-        };
-    };
-    let archive = member.archive_path.clone();
-    if options.group_by_archive && !options.compare_within_archive {
-        BucketKey::Archive(archive)
-    } else if !options.group_by_archive && options.compare_across_archives {
-        BucketKey::Payload {
-            payloads: entry.payloads.clone(),
-            cluster: true,
-        }
-    } else if options.compare_within_archive {
-        BucketKey::ArchiveAndPayload {
-            archive,
-            payloads: entry.payloads.clone(),
-        }
-    } else {
-        BucketKey::Payload {
+fn bucket_key(entry: &ImagesWithQrEntry, options: QrGroupingOptions, effective_mode: QrGroupingMode) -> BucketKey {
+    match effective_mode {
+        QrGroupingMode::Path => match &entry.archive {
+            Some(member) => BucketKey::Archive(member.archive_path.clone()),
+            None => BucketKey::Path(entry.path.parent().unwrap_or_else(|| std::path::Path::new("")).to_path_buf()),
+        },
+        QrGroupingMode::Content => BucketKey::Payload {
             payloads: entry.payloads.clone(),
             cluster: false,
-        }
+        },
+        QrGroupingMode::VisualHash => match &entry.archive {
+            None => BucketKey::Payload {
+                payloads: entry.payloads.clone(),
+                cluster: true,
+            },
+            Some(member) => {
+                let archive = member.archive_path.clone();
+                if options.compare_across_archives {
+                    BucketKey::Payload {
+                        payloads: entry.payloads.clone(),
+                        cluster: true,
+                    }
+                } else if options.compare_within_archive {
+                    BucketKey::ArchiveAndPayload {
+                        archive,
+                        payloads: entry.payloads.clone(),
+                    }
+                } else {
+                    BucketKey::Payload {
+                        payloads: entry.payloads.clone(),
+                        cluster: false,
+                    }
+                }
+            }
+        },
     }
 }
 
@@ -97,11 +114,11 @@ fn union_payloads(entries: &[ImagesWithQrEntry]) -> Vec<String> {
     payloads
 }
 
-fn sort_groups(groups: &mut [QrImageGroup], archive_scoped: bool) {
-    if archive_scoped {
+fn sort_groups(groups: &mut [QrImageGroup], path_scoped: bool) {
+    if path_scoped {
         groups.sort_by(|left, right| {
-            let left_path = left.archive_path();
-            let right_path = right.archive_path();
+            let left_path = left.scope_path.as_deref();
+            let right_path = right.scope_path.as_deref();
             left_path
                 .cmp(&right_path)
                 .then_with(|| right.total_size().cmp(&left.total_size()))
@@ -125,9 +142,9 @@ fn sort_groups(groups: &mut [QrImageGroup], archive_scoped: bool) {
     }
 }
 
-fn cluster_bucket(payloads: Vec<String>, entries: Vec<ImagesWithQrEntry>, tolerance: u32) -> Vec<QrImageGroup> {
+fn cluster_bucket(payloads: Vec<String>, entries: Vec<ImagesWithQrEntry>, tolerance: u32, scope_path: Option<PathBuf>) -> Vec<QrImageGroup> {
     if entries.len() == 1 {
-        return vec![make_group(payloads, entries, true)];
+        return vec![make_group(payloads, entries, true, scope_path)];
     }
 
     let mut hash_indices: HashMap<ImHash, Vec<usize>> = HashMap::new();
@@ -163,10 +180,13 @@ fn cluster_bucket(payloads: Vec<String>, entries: Vec<ImagesWithQrEntry>, tolera
         clusters.entry(disjoint_set.find(index)).or_default().push(entry);
     }
 
-    clusters.into_values().map(|cluster| make_group(payloads.clone(), cluster, true)).collect()
+    clusters
+        .into_values()
+        .map(|cluster| make_group(payloads.clone(), cluster, true, scope_path.clone()))
+        .collect()
 }
 
-fn make_group(payloads: Vec<String>, mut entries: Vec<ImagesWithQrEntry>, compared: bool) -> QrImageGroup {
+fn make_group(payloads: Vec<String>, mut entries: Vec<ImagesWithQrEntry>, compared: bool, scope_path: Option<PathBuf>) -> QrImageGroup {
     if compared {
         let anchor_index = entries.iter().enumerate().max_by_key(|(_, entry)| entry.size).map_or(0, |(index, _)| index);
         let anchor_hashes = entries.get(anchor_index).map(|entry| entry.hashes.clone()).unwrap_or_default();
@@ -189,6 +209,7 @@ fn make_group(payloads: Vec<String>, mut entries: Vec<ImagesWithQrEntry>, compar
         payloads,
         files: entries,
         compared,
+        scope_path,
     }
 }
 

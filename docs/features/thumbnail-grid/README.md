@@ -24,7 +24,8 @@ krokiet/src/features/thumbnail_grid/
   rows_diff.rs    row identity and the diff replayed on the result and thumbnail models
   grid.rs         flat rows -> grouped grid rows, tile clicks, column fit
   keyboard.rs     first/last, row/tile, page and no-focus navigation math
-  viewport.rs     item/group anchor across a rebuild plus locate scrolling
+  viewport.rs     row/focus anchor across a rebuild for grid and list, plus locate scrolling
+  list_anchor.rs  bounded list anchor capture and restore shared by the result tables
   locate.rs       preview path -> result row and the locate dispatch
 krokiet/ui/features/thumbnail_grid/
   state.slint     ThumbnailGridState and ThumbnailGridCallabler globals
@@ -45,6 +46,8 @@ docs/features/thumbnail-grid/
 - `krokiet/src/connect_row_selection/context_menu.rs`
 - `krokiet/src/model_operations/model_processor.rs`
 - `krokiet/ui/main_window.slint`
+- `krokiet/ui/components/selectable_tree_view.slint`
+- `krokiet/ui/globals/gui_state.slint`
 - `krokiet/ui/screens/main_lists.slint`
 - `krokiet/ui/screens/tool_settings.slint`
 - `krokiet/src/settings/model.rs`

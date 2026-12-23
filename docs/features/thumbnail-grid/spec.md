@@ -22,16 +22,23 @@ or projection code into each tab.
 - Thumbnails are requested per visible tile, decoded by two worker threads and kept in a bounded
   LRU cache. Failed decodes are remembered so they are not retried in a loop.
 - Changing the thumbnail size clears the cache and rebuilds the tile rows.
-- Removing marked files keeps the first visible group at the same viewport position; a removed group
-  leaves its slot to the next group instead of jumping to a later part of the result.
+- Removing marked files keeps the reader at the nearest surviving row: the first visible tile
+  row keeps its viewport offset while any of its images survives, otherwise the nearest surviving
+  row before the viewport is shown at the top, with the nearest row after it as the last fallback.
+  The view is never repositioned by group ordinal.
+- The list view follows the same rule: its first visible row keeps its row offset, or the list
+  scrolls to the nearest surviving row before the viewport instead of keeping a stale pixel offset.
+- The anchor keeps at most 4096 keys before and after the viewport (`ANCHOR_FALLBACK_KEYS`). If one
+  removal deletes the anchored row and more than 4096 rows above the viewport, the view falls back
+  to the nearest surviving row after the viewport instead of searching older rows farther up.
 - A refresh that keeps most rows (an archive removal) updates the live model by row identity:
   removed rows raise one remove event, kept rows are only rewritten when their content changed and
   their decoded thumbnails stay in place. The focused tile survives while its row exists.
-- Each tab keeps its own grid scroll offset; a hidden or inactive grid never changes the visible
-  grid's offset.
+- Each tab keeps its own list and grid scroll offset; a hidden or inactive view never changes the
+  visible view's offset.
 - A rebuild that keeps the same results (list/grid switch, thumbnail size, pane width or language)
-  keeps the focused tile at the same viewport position, or the first visible group when no tile is
-  focused or visible.
+  keeps the focused tile at the same viewport position, or the first visible tile row when no tile
+  is focused or visible.
 - With the preview visible on the three image tabs, a locate button scrolls the list or grid back
   to the previewed row and leaves it as the keyboard position, without changing checkboxes or the
   preview.

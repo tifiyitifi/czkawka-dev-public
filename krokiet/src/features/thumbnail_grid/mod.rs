@@ -8,6 +8,7 @@ use crate::{ActiveTab, GuiState, MainWindow, SingleMainListModel};
 pub(crate) mod details;
 pub(crate) mod grid;
 pub(crate) mod keyboard;
+pub(crate) mod list_anchor;
 pub(crate) mod locate;
 pub(crate) mod rows_diff;
 pub(crate) mod thumbnails;
@@ -19,6 +20,9 @@ pub(crate) enum GridTool {
     SimilarImagesAntiDupl,
     ImagesWithQr,
 }
+
+/// Bounded identity window kept around the viewport before a result model changes.
+pub(crate) const ANCHOR_FALLBACK_KEYS: usize = 4096;
 
 impl GridTool {
     pub(crate) fn active_tab(self) -> ActiveTab {
@@ -120,6 +124,9 @@ pub(crate) fn refresh_after_model_change(app: &MainWindow) {
     if grid_enabled(app, tab) {
         thumbnails::reset_for_model(app);
         grid::rebuild(app);
+    } else {
+        // fork: thumbnail-grid - the list has no rebuild step, restore its anchor directly
+        viewport::restore(app);
     }
 }
 

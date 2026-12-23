@@ -7,6 +7,7 @@ use czkawka_core::common::model::{CheckingMethod, HashType};
 use czkawka_core::localizer_core::LANGUAGE_LIST;
 use czkawka_core::re_exported::{FilterType, HashAlg};
 use czkawka_core::tools::big_file::SearchMode;
+use czkawka_core::tools::images_with_qr::{QrGroupingMode as CoreQrGroupingMode, QrGroupingOptions};
 use czkawka_core::tools::similar_images::GeometricInvariance;
 use czkawka_core::tools::similar_videos::{
     DEFAULT_AUDIO_LENGTH_RATIO, DEFAULT_AUDIO_MAXIMUM_DIFFERENCE, DEFAULT_AUDIO_MIN_DURATION_SECONDS, DEFAULT_AUDIO_SIMILARITY_PERCENT, DEFAULT_CROP_DETECT,
@@ -120,6 +121,10 @@ pub struct SettingsCustom {
     // fork: images-with-qr
     #[serde(default)]
     pub images_with_qr_scan_archives: bool,
+    #[serde(default)]
+    pub images_with_qr_compute_hashes: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub images_with_qr_grouping_mode: Option<CoreQrGroupingMode>,
     #[serde(default = "ttrue")]
     pub images_with_qr_group_by_archive: bool,
     #[serde(default)]
@@ -376,6 +381,28 @@ impl SettingsCustom {
         let disabled: HashSet<&PathBuf> = self.included_paths_disabled.iter().collect();
         self.included_paths_referenced.iter().filter(|path| !disabled.contains(path)).cloned().collect()
     }
+
+    pub(crate) fn effective_images_with_qr_grouping_mode(&self) -> CoreQrGroupingMode {
+        let legacy_mode = if !self.images_with_qr_scan_archives {
+            CoreQrGroupingMode::VisualHash
+        } else if self.images_with_qr_group_by_archive && !self.images_with_qr_compare_within_archive {
+            CoreQrGroupingMode::Path
+        } else if self.images_with_qr_compare_within_archive || (!self.images_with_qr_group_by_archive && self.images_with_qr_compare_across_archives) {
+            CoreQrGroupingMode::VisualHash
+        } else {
+            CoreQrGroupingMode::Content
+        };
+        self.images_with_qr_grouping_mode.unwrap_or(legacy_mode)
+    }
+
+    pub(crate) fn images_with_qr_grouping_options(&self) -> QrGroupingOptions {
+        QrGroupingOptions {
+            mode: self.effective_images_with_qr_grouping_mode(),
+            compute_hashes: self.images_with_qr_compute_hashes,
+            compare_within_archive: self.images_with_qr_compare_within_archive,
+            compare_across_archives: self.images_with_qr_compare_across_archives,
+        }
+    }
 }
 
 pub struct ComboBoxItems {
@@ -615,7 +642,7 @@ fn default_preset_names() -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::SettingsCustom;
+    use super::{CoreQrGroupingMode, SettingsCustom};
 
     #[test]
     fn the_legacy_antidupl_difference_key_is_still_read() {
@@ -632,14 +659,61 @@ mod tests {
     #[test]
     fn settings_without_the_new_keys_load_the_defaults() {
         let settings: SettingsCustom = serde_json::from_str(r#"{"images_with_qr_scan_archives": true}"#).unwrap();
-        assert!(settings.images_with_qr_group_by_archive);
+        assert!(!settings.images_with_qr_compute_hashes);
         assert!(!settings.images_with_qr_compare_within_archive);
         assert!(!settings.images_with_qr_compare_across_archives);
+        assert_eq!(settings.effective_images_with_qr_grouping_mode(), CoreQrGroupingMode::Path);
 
         let defaults = SettingsCustom::default();
-        assert!(defaults.images_with_qr_group_by_archive);
+        assert!(!defaults.images_with_qr_compute_hashes);
+        assert_eq!(defaults.effective_images_with_qr_grouping_mode(), CoreQrGroupingMode::VisualHash);
         assert!(!defaults.images_with_qr_compare_within_archive);
         assert!(!defaults.images_with_qr_compare_across_archives);
+    }
+
+    #[test]
+    fn legacy_archive_presets_migrate_from_the_old_grouping_flags() {
+        let cases = [
+            (r#"{"images_with_qr_scan_archives": true}"#, CoreQrGroupingMode::Path),
+            (
+                r#"{"images_with_qr_scan_archives": true, "images_with_qr_group_by_archive": false}"#,
+                CoreQrGroupingMode::Content,
+            ),
+            (
+                r#"{"images_with_qr_scan_archives": true, "images_with_qr_group_by_archive": false, "images_with_qr_compare_across_archives": true}"#,
+                CoreQrGroupingMode::VisualHash,
+            ),
+            (
+                r#"{"images_with_qr_scan_archives": true, "images_with_qr_compare_within_archive": true}"#,
+                CoreQrGroupingMode::VisualHash,
+            ),
+            (
+                r#"{"images_with_qr_scan_archives": true, "images_with_qr_compare_across_archives": true}"#,
+                CoreQrGroupingMode::Path,
+            ),
+        ];
+        for (json, expected) in cases {
+            let settings: SettingsCustom = serde_json::from_str(json).unwrap();
+            assert_eq!(settings.effective_images_with_qr_grouping_mode(), expected, "{json}");
+            assert!(!settings.images_with_qr_compute_hashes);
+        }
+    }
+
+    #[test]
+    fn explicit_grouping_mode_and_hash_flag_survive_a_round_trip() {
+        let settings = SettingsCustom {
+            images_with_qr_scan_archives: true,
+            images_with_qr_compute_hashes: true,
+            images_with_qr_grouping_mode: Some(CoreQrGroupingMode::Path),
+            images_with_qr_compare_within_archive: true,
+            ..SettingsCustom::default()
+        };
+        let reloaded: SettingsCustom = serde_json::from_str(&serde_json::to_string(&settings).unwrap()).unwrap();
+
+        assert!(reloaded.images_with_qr_compute_hashes);
+        assert_eq!(reloaded.effective_images_with_qr_grouping_mode(), CoreQrGroupingMode::Path);
+        assert_eq!(reloaded.images_with_qr_grouping_mode, Some(CoreQrGroupingMode::Path));
+        assert!(reloaded.images_with_qr_compare_within_archive);
     }
 
     #[test]

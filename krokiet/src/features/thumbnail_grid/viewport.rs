@@ -1,8 +1,10 @@
+use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
 use slint::{ComponentHandle, Model};
 
-use super::{GridTool, columns as tool_columns, grid_enabled, tool_model};
+use super::{ANCHOR_FALLBACK_KEYS, GridTool, grid_enabled, list_anchor, tool_model};
+use crate::features::thumbnail_grid::rows_diff;
 use crate::{GuiState, MainWindow, SingleMainListModel, ThumbnailGridRow, ThumbnailGridState};
 
 const LOCATE_MARGIN: f32 = 10.0;
@@ -15,35 +17,83 @@ struct ItemAnchor {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-struct GroupAnchor {
-    key: String,
-    ordinal: usize,
-    offset: f32,
+struct RowAnchor {
+    /// Any surviving key keeps the row; one tile row holds several images.
+    keys: Vec<String>,
+    screen_offset: f32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ViewAnchor {
-    item: Option<ItemAnchor>,
-    group: Option<GroupAnchor>,
+    focus: Option<ItemAnchor>,
+    top: Option<RowAnchor>,
+    /// Nearest-first identities around the viewport top, used when both anchors are gone.
+    preceding: Vec<String>,
+    following: Vec<String>,
 }
 
 static PENDING_ANCHOR: Mutex<Option<ViewAnchor>> = Mutex::new(None);
 
+fn take_grid_anchor() -> Option<ViewAnchor> {
+    PENDING_ANCHOR.lock().expect("viewport anchor mutex poisoned").take()
+}
+
+fn set_grid_anchor(anchor: Option<ViewAnchor>) {
+    *PENDING_ANCHOR.lock().expect("viewport anchor mutex poisoned") = anchor;
+}
+
+/// Captures the viewport before a rebuild that keeps the same results (view switch, size, width).
 pub(crate) fn capture(app: &MainWindow) {
+    capture_impl(app, true);
+}
+
+/// Captures the viewport before rows are removed; the top row wins over the focused tile.
+pub(crate) fn capture_removal(app: &MainWindow) {
+    capture_impl(app, false);
+}
+
+fn capture_impl(app: &MainWindow, keep_focus: bool) {
     let tab = app.global::<GuiState>().get_active_tab();
-    if !grid_enabled(app, tab) {
-        *PENDING_ANCHOR.lock().expect("viewport anchor mutex poisoned") = None;
-        return;
+    if grid_enabled(app, tab) {
+        list_anchor::clear();
+        capture_grid(app, keep_focus);
+    } else {
+        set_grid_anchor(None);
+        list_anchor::capture(app, tab);
     }
+}
+
+/// Restores the viewport after the rows were replaced or patched.
+pub(crate) fn restore(app: &MainWindow) {
+    let tab = app.global::<GuiState>().get_active_tab();
+    if grid_enabled(app, tab) {
+        restore_grid(app);
+    } else {
+        list_anchor::restore(app, tab);
+    }
+}
+
+fn capture_grid(app: &MainWindow, keep_focus: bool) {
     let Some((tool, model)) = tool_model(app) else {
         return;
     };
     let rows: Vec<ThumbnailGridRow> = app.global::<ThumbnailGridState>().get_grid_rows().iter().collect();
     let viewport_top = (-content_y(app, tool)).max(0.0);
-    let anchor = anchor_from_rows(&rows, viewport_top, viewport_height(app), super::grid::pinned_index(), |index| {
-        row_identity(&model, tool, index)
-    });
-    *PENDING_ANCHOR.lock().expect("viewport anchor mutex poisoned") = anchor;
+    let preferred = if keep_focus { super::grid::pinned_index() } else { None };
+    let anchor = anchor_from_rows(&rows, viewport_top, viewport_height(app), preferred, |index| item_key(&model, tool, index));
+    set_grid_anchor(anchor);
+}
+
+fn restore_grid(app: &MainWindow) {
+    let Some(anchor) = take_grid_anchor() else {
+        return;
+    };
+    let rows: Vec<ThumbnailGridRow> = app.global::<ThumbnailGridState>().get_grid_rows().iter().collect();
+    let Some((tool, model)) = tool_model(app) else {
+        return;
+    };
+    let top = top_for_anchor(&rows, &anchor, viewport_height(app), |index| item_key(&model, tool, index));
+    set_content_y(app, tool, -top);
 }
 
 fn content_y(app: &MainWindow, tool: GridTool) -> f32 {
@@ -68,19 +118,6 @@ fn viewport_height(app: &MainWindow) -> f32 {
     app.global::<ThumbnailGridState>().get_viewport_height()
 }
 
-pub(crate) fn restore(app: &MainWindow) {
-    let anchor = PENDING_ANCHOR.lock().expect("viewport anchor mutex poisoned").take();
-    let Some(anchor) = anchor else {
-        return;
-    };
-    let rows: Vec<ThumbnailGridRow> = app.global::<ThumbnailGridState>().get_grid_rows().iter().collect();
-    let Some((tool, model)) = tool_model(app) else {
-        return;
-    };
-    let top = top_for_anchor(&rows, &anchor, viewport_height(app), |index| row_identity(&model, tool, index));
-    set_content_y(app, tool, -top);
-}
-
 /// Scrolls the grid so the tile row holding `index` is visible, moving as little as possible.
 pub(crate) fn scroll_to_item(app: &MainWindow, tool: GridTool, index: i32) -> bool {
     let rows: Vec<ThumbnailGridRow> = app.global::<ThumbnailGridState>().get_grid_rows().iter().collect();
@@ -94,58 +131,88 @@ pub(crate) fn scroll_to_item(app: &MainWindow, tool: GridTool, index: i32) -> bo
     true
 }
 
-fn row_identity(model: &slint::ModelRc<SingleMainListModel>, tool: GridTool, index: i32) -> Option<String> {
+fn item_key(model: &slint::ModelRc<SingleMainListModel>, tool: GridTool, index: i32) -> Option<String> {
     let row = model.row_data(index.max(0) as usize)?;
-    if row.header_row {
-        return None;
-    }
-    let columns = tool_columns(tool);
-    let path = row.val_str.row_data(columns.path)?;
-    let name = row.val_str.row_data(columns.name)?;
-    Some(format!("{path}\u{0}{name}"))
+    rows_diff::row_key(tool.active_tab(), &row)
 }
 
 fn row_of_item(rows: &[ThumbnailGridRow], index: i32) -> Option<&ThumbnailGridRow> {
     rows.iter().find(|row| !row.header && row.items.iter().any(|item| item == index))
 }
 
-fn row_of_key<'a>(rows: &'a [ThumbnailGridRow], key: &str, key_of_item: &impl Fn(i32) -> Option<String>) -> Option<&'a ThumbnailGridRow> {
-    rows.iter()
-        .filter(|row| !row.header)
-        .find(|row| row.items.iter().any(|item| key_of_item(item).as_deref() == Some(key)))
-}
-
 fn is_visible(row: &ThumbnailGridRow, viewport_top: f32, viewport_height: f32) -> bool {
     row.top + row.height > viewport_top && row.top < viewport_top + viewport_height
 }
 
-fn item_anchor(rows: &[ThumbnailGridRow], viewport_top: f32, viewport_height: f32, preferred: Option<i32>, key_of_item: &impl Fn(i32) -> Option<String>) -> Option<ItemAnchor> {
-    let preferred_row = preferred.and_then(|index| {
-        row_of_item(rows, index)
-            .filter(|row| is_visible(row, viewport_top, viewport_height))
-            .map(|row| (index, row))
-    });
-    let (item, row) = preferred_row.or_else(|| {
-        rows.iter()
-            .find(|row| !row.header && row.items.row_count() > 0 && is_visible(row, viewport_top, viewport_height))
-            .and_then(|row| Some((row.items.iter().next()?, row)))
-    })?;
+fn focused_anchor(rows: &[ThumbnailGridRow], viewport_top: f32, viewport_height: f32, preferred: Option<i32>, key_of_item: &impl Fn(i32) -> Option<String>) -> Option<ItemAnchor> {
+    let index = preferred?;
+    let row = row_of_item(rows, index).filter(|row| is_visible(row, viewport_top, viewport_height))?;
     Some(ItemAnchor {
-        key: key_of_item(item)?,
+        key: key_of_item(index)?,
         screen_offset: row.top - viewport_top,
     })
 }
 
-fn group_anchor(rows: &[ThumbnailGridRow], viewport_top: f32, key_of_item: &impl Fn(i32) -> Option<String>) -> Option<GroupAnchor> {
-    let visible = rows.iter().position(|row| row.top + row.height > viewport_top).unwrap_or(rows.len() - 1);
-    let header_index = (0..=visible).rev().find(|&index| rows[index].header)?;
-    let ordinal = rows[..header_index].iter().filter(|row| row.header).count();
-    let first_tile = rows[header_index + 1..].iter().find(|row| !row.header && row.items.row_count() > 0)?;
-    Some(GroupAnchor {
-        key: key_of_item(first_tile.items.iter().next()?)?,
-        ordinal,
-        offset: (viewport_top - rows[header_index].top).max(0.0),
+fn first_visible_row(rows: &[ThumbnailGridRow], viewport_top: f32, viewport_height: f32) -> Option<usize> {
+    rows.iter()
+        .position(|row| !row.header && row.items.row_count() > 0 && is_visible(row, viewport_top, viewport_height))
+}
+
+fn row_anchor(rows: &[ThumbnailGridRow], index: usize, viewport_top: f32, key_of_item: &impl Fn(i32) -> Option<String>) -> Option<RowAnchor> {
+    let row = rows.get(index)?;
+    let keys: Vec<String> = row.items.iter().filter_map(key_of_item).collect();
+    (!keys.is_empty()).then_some(RowAnchor {
+        keys,
+        screen_offset: row.top - viewport_top,
     })
+}
+
+fn neighbor_keys(rows: &[ThumbnailGridRow], viewport_top: f32, key_of_item: &impl Fn(i32) -> Option<String>) -> (Vec<String>, Vec<String>) {
+    let split = rows.iter().position(|row| row.top + row.height > viewport_top).unwrap_or(rows.len());
+    let mut preceding = Vec::new();
+    if split < rows.len() {
+        collect_keys(&rows[split], true, &mut preceding, key_of_item);
+    }
+    for row in rows[..split.min(rows.len())].iter().rev() {
+        if preceding.len() >= ANCHOR_FALLBACK_KEYS {
+            break;
+        }
+        collect_keys(row, true, &mut preceding, key_of_item);
+    }
+    let mut following = Vec::new();
+    for row in &rows[split.min(rows.len())..] {
+        if following.len() >= ANCHOR_FALLBACK_KEYS {
+            break;
+        }
+        collect_keys(row, false, &mut following, key_of_item);
+    }
+    (preceding, following)
+}
+
+fn collect_keys(row: &ThumbnailGridRow, reverse: bool, out: &mut Vec<String>, key_of_item: &impl Fn(i32) -> Option<String>) {
+    if row.header {
+        return;
+    }
+    let items: Vec<i32> = row.items.iter().collect();
+    if reverse {
+        for item in items.into_iter().rev() {
+            if out.len() >= ANCHOR_FALLBACK_KEYS {
+                return;
+            }
+            if let Some(key) = key_of_item(item) {
+                out.push(key);
+            }
+        }
+    } else {
+        for item in items {
+            if out.len() >= ANCHOR_FALLBACK_KEYS {
+                return;
+            }
+            if let Some(key) = key_of_item(item) {
+                out.push(key);
+            }
+        }
+    }
 }
 
 pub(crate) fn anchor_from_rows(
@@ -158,43 +225,72 @@ pub(crate) fn anchor_from_rows(
     if rows.is_empty() {
         return None;
     }
-    let item = item_anchor(rows, viewport_top, viewport_height, preferred, &key_of_item);
-    let group = group_anchor(rows, viewport_top, &key_of_item);
-    (item.is_some() || group.is_some()).then_some(ViewAnchor { item, group })
+    let focus = focused_anchor(rows, viewport_top, viewport_height, preferred, &key_of_item);
+    let top = first_visible_row(rows, viewport_top, viewport_height).and_then(|index| row_anchor(rows, index, viewport_top, &key_of_item));
+    let (preceding, following) = neighbor_keys(rows, viewport_top, &key_of_item);
+    (focus.is_some() || top.is_some() || !preceding.is_empty() || !following.is_empty()).then_some(ViewAnchor { focus, top, preceding, following })
+}
+
+fn wanted_keys(anchor: &ViewAnchor) -> HashSet<&str> {
+    let mut wanted = HashSet::new();
+    if let Some(focus) = &anchor.focus {
+        wanted.insert(focus.key.as_str());
+    }
+    if let Some(top) = &anchor.top {
+        wanted.extend(top.keys.iter().map(String::as_str));
+    }
+    wanted.extend(anchor.preceding.iter().map(String::as_str));
+    wanted.extend(anchor.following.iter().map(String::as_str));
+    wanted
+}
+
+// The first priority key stops the scan as soon as it survives, so a refresh does not key every row.
+fn row_tops<'a>(rows: &[ThumbnailGridRow], anchor: &'a ViewAnchor, wanted: &HashSet<&'a str>, key_of_item: impl Fn(i32) -> Option<String>) -> HashMap<&'a str, f32> {
+    let mut tops = HashMap::with_capacity(wanted.len());
+    let stop_key = anchor
+        .focus
+        .as_ref()
+        .map(|focus| focus.key.as_str())
+        .or_else(|| anchor.top.as_ref().and_then(|top| top.keys.first().map(String::as_str)));
+    if wanted.is_empty() {
+        return tops;
+    }
+    'rows: for row in rows.iter().filter(|row| !row.header) {
+        for item in row.items.iter() {
+            let Some(key) = key_of_item(item) else {
+                continue;
+            };
+            if tops.contains_key(key.as_str()) {
+                continue;
+            }
+            if let Some(&wanted_key) = wanted.get(key.as_str()) {
+                tops.insert(wanted_key, row.top);
+                if Some(wanted_key) == stop_key || tops.len() == wanted.len() {
+                    break 'rows;
+                }
+            }
+        }
+    }
+    tops
 }
 
 pub(crate) fn top_for_anchor(rows: &[ThumbnailGridRow], anchor: &ViewAnchor, viewport_height: f32, key_of_item: impl Fn(i32) -> Option<String>) -> f32 {
+    let wanted = wanted_keys(anchor);
+    let tops = row_tops(rows, anchor, &wanted, key_of_item);
     let top = anchor
-        .item
+        .focus
         .as_ref()
-        .and_then(|item| row_of_key(rows, &item.key, &key_of_item).map(|row| row.top - item.screen_offset))
-        .or_else(|| anchor.group.as_ref().map(|group| group_top(rows, group, &key_of_item)))
+        .and_then(|focus| tops.get(focus.key.as_str()).map(|&row_top| row_top - focus.screen_offset))
+        .or_else(|| {
+            anchor
+                .top
+                .as_ref()
+                .and_then(|row| row.keys.iter().find_map(|key| tops.get(key.as_str())).map(|&row_top| row_top - row.screen_offset))
+        })
+        .or_else(|| anchor.preceding.iter().find_map(|key| tops.get(key.as_str()).copied()))
+        .or_else(|| anchor.following.iter().find_map(|key| tops.get(key.as_str()).copied()))
         .unwrap_or(0.0);
     clamp_top(top, rows, viewport_height)
-}
-
-fn group_top(rows: &[ThumbnailGridRow], group: &GroupAnchor, key_of_item: &impl Fn(i32) -> Option<String>) -> f32 {
-    let headers: Vec<(usize, Option<String>)> = rows
-        .iter()
-        .enumerate()
-        .filter(|(_, row)| row.header)
-        .map(|(index, _)| {
-            let key = rows[index + 1..]
-                .iter()
-                .find(|row| !row.header && row.items.row_count() > 0)
-                .and_then(|row| row.items.iter().next())
-                .and_then(key_of_item);
-            (index, key)
-        })
-        .collect();
-    let Some(&(header_index, _)) = headers
-        .iter()
-        .find(|(_, key)| key.as_deref() == Some(group.key.as_str()))
-        .or_else(|| headers.get(group.ordinal.min(headers.len().saturating_sub(1))))
-    else {
-        return 0.0;
-    };
-    (rows[header_index].top + group.offset).max(0.0)
 }
 
 fn clamp_top(top: f32, rows: &[ThumbnailGridRow], viewport_height: f32) -> f32 {
@@ -218,6 +314,8 @@ fn minimal_top(row_top: f32, row_height: f32, viewport_top: f32, viewport_height
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+
     use slint::{ModelRc, SharedString, VecModel};
 
     use super::*;
@@ -253,32 +351,55 @@ mod tests {
     }
 
     #[test]
-    fn an_anchor_keeps_the_same_group_at_the_same_offset() {
+    fn an_anchor_keeps_the_same_row_at_the_same_offset() {
         let before = vec![header(0.0, 28.0), tiles(28.0, 100.0, &[10, 11]), header(228.0, 28.0), tiles(256.0, 100.0, &[20])];
         let anchor = anchor_from_rows(&before, 60.0, 100.0, None, key).expect("anchor");
-        assert_eq!(anchor.group.as_ref().expect("group").key, "k10");
-        assert_eq!(anchor.group.as_ref().expect("group").ordinal, 0);
-        assert!((anchor.group.as_ref().expect("group").offset - 60.0).abs() < f32::EPSILON);
+        assert_eq!(anchor.top.as_ref().expect("top").keys, vec!["k10", "k11"]);
+        assert!((anchor.top.as_ref().expect("top").screen_offset - (-32.0)).abs() < f32::EPSILON);
 
         let after = vec![header(0.0, 28.0), tiles(28.0, 100.0, &[10]), header(128.0, 28.0), tiles(156.0, 100.0, &[20])];
         assert!((top_for_anchor(&after, &anchor, 100.0, key) - 60.0).abs() < f32::EPSILON);
     }
 
     #[test]
-    fn a_removed_group_gives_its_slot_to_the_next_group() {
-        let before = vec![header(0.0, 28.0), tiles(28.0, 100.0, &[10, 11]), header(228.0, 28.0), tiles(256.0, 100.0, &[20])];
-        let anchor = anchor_from_rows(&before, 40.0, 100.0, None, key).expect("anchor");
+    fn a_mass_removal_keeps_the_nearest_row_before_the_viewport() {
+        let before = vec![
+            header(0.0, 28.0),
+            tiles(28.0, 100.0, &[10, 11]),
+            header(128.0, 28.0),
+            tiles(156.0, 100.0, &[20]),
+            header(256.0, 28.0),
+            tiles(284.0, 100.0, &[30]),
+        ];
+        let anchor = anchor_from_rows(&before, 270.0, 100.0, None, key).expect("anchor");
 
-        let after = vec![header(0.0, 28.0), tiles(28.0, 100.0, &[20]), header(128.0, 28.0), tiles(156.0, 100.0, &[30])];
-        assert!((top_for_anchor(&after, &anchor, 100.0, key) - 40.0).abs() < f32::EPSILON);
+        // Groups 20 and 30 are gone; the old group ordinal would land in group 40.
+        let after = vec![header(0.0, 28.0), tiles(28.0, 100.0, &[10, 11]), header(128.0, 28.0), tiles(156.0, 100.0, &[40])];
+        assert!((top_for_anchor(&after, &anchor, 100.0, key) - 28.0).abs() < f32::EPSILON);
     }
 
     #[test]
-    fn a_missing_group_at_the_end_clamps_to_the_last_group() {
-        let before = vec![header(0.0, 28.0), tiles(28.0, 100.0, &[10]), header(128.0, 28.0), tiles(156.0, 100.0, &[20])];
-        let anchor = anchor_from_rows(&before, 200.0, 50.0, None, key).expect("anchor");
-        let after = vec![header(0.0, 28.0), tiles(28.0, 100.0, &[10])];
-        assert!((top_for_anchor(&after, &anchor, 50.0, key) - 72.0).abs() < f32::EPSILON);
+    fn removing_one_tile_from_the_top_row_keeps_the_row() {
+        let before = vec![header(0.0, 28.0), tiles(28.0, 100.0, &[10, 11]), header(128.0, 28.0), tiles(156.0, 100.0, &[20])];
+        let anchor = anchor_from_rows(&before, 30.0, 100.0, None, key).expect("anchor");
+
+        let after = vec![header(0.0, 28.0), tiles(28.0, 100.0, &[10]), header(128.0, 28.0), tiles(156.0, 100.0, &[20])];
+        assert!((top_for_anchor(&after, &anchor, 100.0, key) - 30.0).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn when_every_row_before_is_gone_the_nearest_following_row_is_used() {
+        let before = vec![
+            header(0.0, 28.0),
+            tiles(28.0, 100.0, &[10]),
+            header(128.0, 28.0),
+            tiles(156.0, 100.0, &[20]),
+            tiles(256.0, 100.0, &[21]),
+        ];
+        let anchor = anchor_from_rows(&before, 160.0, 100.0, None, key).expect("anchor");
+
+        let after = vec![header(0.0, 28.0), tiles(28.0, 100.0, &[21])];
+        assert!((top_for_anchor(&after, &anchor, 100.0, key) - 28.0).abs() < f32::EPSILON);
     }
 
     #[test]
@@ -290,10 +411,35 @@ mod tests {
     }
 
     #[test]
+    fn a_removal_past_the_fallback_window_uses_the_nearest_following_row() {
+        let before: Vec<_> = (0..10_000).map(|index| tiles(index as f32 * 100.0, 100.0, &[index])).collect();
+        let anchor = anchor_from_rows(&before, 600_000.0, 100.0, None, key).expect("anchor");
+        let mut after: Vec<_> = (0..1905).map(|index| tiles(index as f32 * 100.0, 100.0, &[index])).collect();
+        after.extend((6001..10_000).enumerate().map(|(offset, index)| tiles((1905 + offset) as f32 * 100.0, 100.0, &[index])));
+
+        assert!((top_for_anchor(&after, &anchor, 100.0, key) - 190_500.0).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn a_surviving_top_key_stops_the_scan_before_the_later_rows() {
+        let before = vec![header(0.0, 28.0), tiles(28.0, 100.0, &[10, 11])];
+        let anchor = anchor_from_rows(&before, 20.0, 100.0, None, key).expect("anchor");
+        let mut after = vec![header(0.0, 28.0), tiles(28.0, 100.0, &[10])];
+        after.extend((0..5_000).map(|index| tiles(128.0 + index as f32 * 100.0, 100.0, &[100 + index])));
+        let calls = Cell::new(0);
+        let top = top_for_anchor(&after, &anchor, 100.0, |index| {
+            calls.set(calls.get() + 1);
+            key(index)
+        });
+
+        assert!((top - 20.0).abs() < f32::EPSILON);
+        assert_eq!(calls.get(), 1);
+    }
+
+    #[test]
     fn a_header_at_the_viewport_top_keeps_zero_offset() {
         let rows = vec![header(0.0, 28.0), tiles(28.0, 100.0, &[10])];
         let anchor = anchor_from_rows(&rows, 0.0, 100.0, None, key).expect("anchor");
-        assert!((anchor.group.as_ref().expect("group").offset - 0.0).abs() < f32::EPSILON);
         assert!((top_for_anchor(&rows, &anchor, 100.0, key) - 0.0).abs() < f32::EPSILON);
     }
 
@@ -301,7 +447,7 @@ mod tests {
     fn a_reflow_keeps_the_focused_tile_at_the_same_screen_offset() {
         let before = vec![header(0.0, 28.0), tiles(28.0, 100.0, &[10, 11]), header(128.0, 28.0), tiles(156.0, 100.0, &[20])];
         let anchor = anchor_from_rows(&before, 40.0, 100.0, Some(11), key).expect("anchor");
-        assert_eq!(anchor.item.as_ref().expect("item").key, "k11");
+        assert_eq!(anchor.focus.as_ref().expect("focus").key, "k11");
 
         // Fewer columns wrap the group into more rows, so tile 11 moves down.
         let after = vec![
@@ -315,19 +461,22 @@ mod tests {
     }
 
     #[test]
-    fn a_deleted_focused_tile_falls_back_to_its_group() {
-        let before = vec![header(0.0, 28.0), tiles(28.0, 100.0, &[10, 11]), header(128.0, 28.0), tiles(156.0, 100.0, &[20])];
-        let anchor = anchor_from_rows(&before, 40.0, 100.0, Some(11), key).expect("anchor");
+    fn a_removal_ignores_the_focused_tile() {
+        let before = vec![header(0.0, 28.0), tiles(28.0, 100.0, &[10, 11]), tiles(128.0, 100.0, &[12, 13])];
+        let anchor = anchor_from_rows(&before, 20.0, 100.0, None, key).expect("anchor");
+        assert!(anchor.focus.is_none());
+        assert_eq!(anchor.top.as_ref().expect("top").keys, vec!["k10", "k11"]);
 
-        let after = vec![header(0.0, 28.0), tiles(28.0, 100.0, &[10]), header(128.0, 28.0), tiles(156.0, 100.0, &[20])];
-        assert!((top_for_anchor(&after, &anchor, 100.0, key) - 40.0).abs() < f32::EPSILON);
+        let after = vec![header(0.0, 28.0), tiles(28.0, 100.0, &[10]), tiles(128.0, 100.0, &[12])];
+        assert!((top_for_anchor(&after, &anchor, 100.0, key) - 20.0).abs() < f32::EPSILON);
     }
 
     #[test]
     fn an_offscreen_focused_tile_does_not_pull_the_viewport() {
         let rows = vec![header(0.0, 28.0), tiles(28.0, 100.0, &[10]), header(128.0, 28.0), tiles(156.0, 100.0, &[20])];
         let anchor = anchor_from_rows(&rows, 200.0, 50.0, Some(10), key).expect("anchor");
-        assert_eq!(anchor.item.as_ref().expect("item").key, "k20");
+        assert!(anchor.focus.is_none());
+        assert_eq!(anchor.top.as_ref().expect("top").keys, vec!["k20"]);
     }
 
     #[test]

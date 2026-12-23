@@ -10,6 +10,7 @@ use czkawka_core::TOOLS_NUMBER;
 use czkawka_core::common::basic_gui_cli::CliResult;
 use czkawka_core::common::config_cache_path::get_config_cache_path;
 use czkawka_core::common::{get_all_available_threads, set_number_of_threads};
+use czkawka_core::tools::images_with_qr::QrGroupingMode as CoreQrGroupingMode;
 use czkawka_core::tools::similar_videos::{
     ALLOWED_AUDIO_LENGTH_RATIO, ALLOWED_AUDIO_SIMILARITY_PERCENT, ALLOWED_DURATION_TOLERANCE_PCT, ALLOWED_MATCH_FRACTION, ALLOWED_SKIP_FORWARD_AMOUNT, ALLOWED_VID_HASH_DURATION,
     ALLOWED_WINDOW_COUNT,
@@ -31,6 +32,23 @@ use crate::settings::model::{
 };
 use crate::tools_visibility::{apply_hidden_tools, collect_hidden_tools};
 use crate::{Callabler, GuiState, MainWindow, Settings, flk};
+
+// fork: images-with-qr
+fn slint_grouping_mode(mode: CoreQrGroupingMode) -> crate::QrGroupingMode {
+    match mode {
+        CoreQrGroupingMode::Content => crate::QrGroupingMode::Content,
+        CoreQrGroupingMode::VisualHash => crate::QrGroupingMode::VisualHash,
+        CoreQrGroupingMode::Path => crate::QrGroupingMode::Path,
+    }
+}
+
+fn core_grouping_mode(mode: crate::QrGroupingMode) -> CoreQrGroupingMode {
+    match mode {
+        crate::QrGroupingMode::Content => CoreQrGroupingMode::Content,
+        crate::QrGroupingMode::VisualHash => CoreQrGroupingMode::VisualHash,
+        crate::QrGroupingMode::Path => CoreQrGroupingMode::Path,
+    }
+}
 
 pub(crate) fn connect_changing_settings_preset(app: &MainWindow) {
     let a = app.as_weak();
@@ -497,7 +515,8 @@ pub(crate) fn set_settings_to_gui(app: &MainWindow, custom_settings: &SettingsCu
 
     // fork: images-with-qr
     settings.set_images_with_qr_scan_archives(custom_settings.images_with_qr_scan_archives);
-    settings.set_images_with_qr_group_by_archive(custom_settings.images_with_qr_group_by_archive);
+    settings.set_images_with_qr_compute_hashes(custom_settings.images_with_qr_compute_hashes);
+    settings.set_images_with_qr_grouping_mode(slint_grouping_mode(custom_settings.effective_images_with_qr_grouping_mode()));
     settings.set_images_with_qr_compare_within_archive(custom_settings.images_with_qr_compare_within_archive);
     settings.set_images_with_qr_compare_across_archives(custom_settings.images_with_qr_compare_across_archives);
     settings.set_similar_images_sub_ignore_same_size(custom_settings.similar_images_sub_ignore_same_size);
@@ -794,7 +813,9 @@ pub(crate) fn collect_settings(app: &MainWindow) -> SettingsCustom {
     let similar_images_sub_geometric_invariance = combo_box_items.image_geometric_invariance.config_name.clone();
     // fork: images-with-qr
     let images_with_qr_scan_archives = settings.get_images_with_qr_scan_archives();
-    let images_with_qr_group_by_archive = settings.get_images_with_qr_group_by_archive();
+    let images_with_qr_compute_hashes = settings.get_images_with_qr_compute_hashes();
+    let images_with_qr_grouping_mode = Some(core_grouping_mode(settings.get_images_with_qr_grouping_mode()));
+    let images_with_qr_group_by_archive = images_with_qr_grouping_mode == Some(CoreQrGroupingMode::Path);
     let images_with_qr_compare_within_archive = settings.get_images_with_qr_compare_within_archive();
     let images_with_qr_compare_across_archives = settings.get_images_with_qr_compare_across_archives();
     let similar_images_sub_ignore_same_size = settings.get_similar_images_sub_ignore_same_size();
@@ -980,6 +1001,8 @@ pub(crate) fn collect_settings(app: &MainWindow) -> SettingsCustom {
         similar_images_sub_geometric_invariance,
         // fork: images-with-qr
         images_with_qr_scan_archives,
+        images_with_qr_compute_hashes,
+        images_with_qr_grouping_mode,
         images_with_qr_group_by_archive,
         images_with_qr_compare_within_archive,
         images_with_qr_compare_across_archives,

@@ -29,7 +29,7 @@ use crate::tools::images_with_qr::{ImagesWithQr, ImagesWithQrEntry};
 use crate::tools::similar_images::SimilarImagesParameters;
 use crate::tools::similar_images::core::{convert_algorithm_to_string, convert_filters_to_string};
 
-const CACHE_IMAGES_WITH_QR_VERSION: u8 = 101;
+const CACHE_IMAGES_WITH_QR_VERSION: u8 = 102;
 
 impl ImagesWithQr {
     #[fun_time(message = "check_files", level = "debug")]
@@ -196,15 +196,16 @@ impl ImagesWithQr {
             return WorkContinueStatus::Continue;
         }
 
-        let cache_file_name = get_images_with_qr_cache_file(&self.params);
         let archive_mode = self.get_scan_archives();
+        let compute_hashes = self.grouping.uses_hashes(archive_mode);
+        let cache_file_name = get_images_with_qr_cache_file(&self.params, compute_hashes);
         let mut loaded_hash_map: BTreeMap<String, ImagesWithQrEntry> = BTreeMap::new();
         let mut archive_cache: BTreeMap<String, crate::tools::images_with_qr::archive_cache::CachedArchive> = BTreeMap::new();
         let (records_already_cached, non_cached_files_to_check) = if archive_mode {
             let mut cached = BTreeMap::new();
             let mut missing = mem::take(&mut self.images_to_check);
             if self.get_use_cache() {
-                let archive_cache_file_name = archive_cache_file_name(&self.params);
+                let archive_cache_file_name = archive_cache_file_name(&self.params, compute_hashes);
                 let expected = expected_archives(&missing);
                 archive_cache = load_archive_cache(&archive_cache_file_name, &expected, self.get_delete_outdated_cache());
                 let (hits, misses) = split_cached_entries(missing, &archive_cache);
@@ -236,7 +237,7 @@ impl ImagesWithQr {
                     return None;
                 }
                 let size = entry.size;
-                let result = process_entry(entry, &self.params);
+                let result = process_entry(entry, &self.params, compute_hashes);
                 progress_handler.increase_items(1);
                 progress_handler.increase_size(size);
                 Some(result)
@@ -267,7 +268,7 @@ impl ImagesWithQr {
                         let index = entry.archive.as_ref().map_or(0, |member| member.index);
                         let size = entry.size;
                         let result = match payloads.remove(&index) {
-                            Some(result) => result.and_then(|bytes| process_entry_with_bytes(entry, &self.params, bytes)),
+                            Some(result) => result.and_then(|bytes| process_entry_with_bytes(entry, &self.params, compute_hashes, bytes)),
                             None => Err(flc!(
                                 "core_qr_archive_member_read_failed",
                                 path = archive_path.to_string_lossy(),
@@ -297,7 +298,7 @@ impl ImagesWithQr {
             if self.get_use_cache() {
                 record_entries(&mut archive_cache, &entries);
                 evict_cache(&mut archive_cache, MAX_CACHED_ARCHIVE_MEMBERS);
-                save_archive_cache(&archive_cache_file_name(&self.params), &archive_cache);
+                save_archive_cache(&archive_cache_file_name(&self.params, compute_hashes), &archive_cache);
             }
         } else {
             self.save_to_cache(&cache_file_name, &entries, loaded_hash_map);
@@ -345,13 +346,14 @@ impl ImagesWithQr {
     }
 }
 
-fn get_images_with_qr_cache_file(params: &SimilarImagesParameters) -> String {
+pub(super) fn get_images_with_qr_cache_file(params: &SimilarImagesParameters, compute_hashes: bool) -> String {
     format!(
-        "cache_images_with_qr_{}_{}_{}_{}_{}.bin",
+        "cache_images_with_qr_{}_{}_{}_{}_{}_{}.bin",
         params.hash_size,
         convert_algorithm_to_string(params.hash_alg),
         convert_filters_to_string(params.image_filter),
         params.geometric_invariance.as_cache_tag(),
+        u8::from(compute_hashes),
         CACHE_IMAGES_WITH_QR_VERSION,
     )
 }

@@ -47,7 +47,7 @@ export component SimilarImagesList inherits Rectangle {
         }
 
         table := SelectableTableView {
-            visible: !Settings.similar_images_grid_view;
+            visible: !Settings.similar_images_grid_view && GuiState.active_tab == ActiveTab.SimilarImages;
             // Invisible views keep their implicit preferred and minimum height, so zero all three bounds.
             preferred-height: 0px;
             min-height: 0px;

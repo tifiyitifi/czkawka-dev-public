@@ -1,4 +1,4 @@
-import { ExcludedPathsModel, IncludedPathsModel, ToolVisibilityModel } from "common.slint";
+import { ExcludedPathsModel, IncludedPathsModel, QrGroupingMode, ToolVisibilityModel } from "common.slint";
 
 export global Settings {
     in-out property <int> settings_preset_idx: 0;
@@ -79,7 +79,8 @@ export global Settings {
     in-out property <float> similar_images_sub_current_similarity: 20;
     // fork: images-with-qr
     in-out property <bool> images_with_qr_scan_archives: false;
-    in-out property <bool> images_with_qr_group_by_archive: true;
+    in-out property <bool> images_with_qr_compute_hashes: false;
+    in-out property <QrGroupingMode> images_with_qr_grouping_mode: QrGroupingMode.VisualHash;
     in-out property <bool> images_with_qr_compare_within_archive: false;
     in-out property <bool> images_with_qr_compare_across_archives: false;
     in-out property <bool> similar_images_sub_ignore_same_size: false;

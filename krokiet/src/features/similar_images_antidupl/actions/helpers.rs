@@ -173,7 +173,7 @@ fn refresh_live_model(app: &MainWindow, new_rows: &mut Vec<SingleMainListModel>)
         return;
     }
 
-    viewport::capture(app);
+    viewport::capture_removal(app);
     match rows_diff::apply_updates(app, GridTool::SimilarImagesAntiDupl, &updates) {
         Some(report) => {
             log::debug!(
@@ -184,6 +184,8 @@ fn refresh_live_model(app: &MainWindow, new_rows: &mut Vec<SingleMainListModel>)
             );
             if grid_enabled(app, ActiveTab::SimilarImagesAntiDupl) {
                 grid::rebuild(app);
+            } else {
+                viewport::restore(app);
             }
         }
         None => replace_model(app, std::mem::take(new_rows)),
@@ -191,7 +193,7 @@ fn refresh_live_model(app: &MainWindow, new_rows: &mut Vec<SingleMainListModel>)
 }
 
 fn replace_model(app: &MainWindow, rows: Vec<SingleMainListModel>) {
-    viewport::capture(app);
+    viewport::capture_removal(app);
     app.set_similar_images_antidupl_model(ModelRc::new(VecModel::from(rows)));
     crate::features::thumbnail_grid::refresh_after_model_change(app);
 }

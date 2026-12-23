@@ -15,7 +15,7 @@ use crate::tools::images_with_qr::{ImHash, ImagesWithQrEntry};
 use crate::tools::similar_images::SimilarImagesParameters;
 use crate::tools::similar_images::core::{convert_algorithm_to_string, convert_filters_to_string};
 
-pub(crate) const ARCHIVE_CACHE_VERSION: u32 = 1;
+pub(crate) const ARCHIVE_CACHE_VERSION: u32 = 2;
 pub(crate) const MAX_CACHED_ARCHIVE_MEMBERS: usize = 500_000;
 const CACHE_MEMORY_LIMIT: u64 = 8 * 1024 * 1024 * 1024;
 
@@ -68,13 +68,14 @@ impl ResultEntry for CachedArchive {
     }
 }
 
-pub(crate) fn archive_cache_file_name(params: &SimilarImagesParameters) -> String {
+pub(crate) fn archive_cache_file_name(params: &SimilarImagesParameters, compute_hashes: bool) -> String {
     format!(
-        "cache_images_with_qr_archives_{}_{}_{}_{}_{}.bin",
+        "cache_images_with_qr_archives_{}_{}_{}_{}_{}_{}.bin",
         params.hash_size,
         convert_algorithm_to_string(params.hash_alg),
         convert_filters_to_string(params.image_filter),
         params.geometric_invariance.as_cache_tag(),
+        u8::from(compute_hashes),
         ARCHIVE_CACHE_VERSION,
     )
 }
@@ -478,7 +479,7 @@ mod tests {
             false,
             crate::tools::similar_images::GeometricInvariance::Off,
         );
-        let name = archive_cache_file_name(&params);
+        let name = archive_cache_file_name(&params, true);
         assert!(name.starts_with("cache_images_with_qr_archives_"), "{name}");
         assert!(name.ends_with(&format!("_{ARCHIVE_CACHE_VERSION}.bin")), "{name}");
     }

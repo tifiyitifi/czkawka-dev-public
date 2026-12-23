@@ -192,12 +192,14 @@ fn refresh_results(app: &MainWindow, refreshes: &[ArchiveMemberRefresh], shared_
         rows_diff::missing_image_count(GridTool::ImagesWithQr, &new_rows)
     );
 
-    viewport::capture(app);
+    viewport::capture_removal(app);
     match rows_diff::apply_updates(app, GridTool::ImagesWithQr, &updates) {
         Some(report) => {
             log::debug!("qr-refresh: patched {} removed, {} inserted, {} updated", report.removed, report.inserted, report.updated);
             if grid_enabled(app, ActiveTab::ImagesWithQr) {
                 grid::rebuild(app);
+            } else {
+                viewport::restore(app);
             }
         }
         None => {

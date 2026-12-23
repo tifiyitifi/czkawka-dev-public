@@ -2,6 +2,7 @@ import { CheckBox, ListView, ScrollView, VerticalBox } from "std-widgets.slint";
 import { ColorPalette } from "../globals/color_palette.slint";
 import { LoadImagePreviewRequest, SingleMainListModel, SortColumnMode } from "../globals/common.slint";
 import { Callabler } from "../globals/callabler.slint";
+import { GuiState } from "../globals/gui_state.slint";
 import { FontSizes } from "../globals/fonts.slint";
 import { PopupContextMenu } from "popup_context_menu.slint";
 
@@ -247,6 +248,34 @@ export component SelectableTableView inherits Rectangle {
                     background: transparent;
                 }
             }
+        }
+    }
+
+    // fork: thumbnail-grid - the visible table shares its viewport with the model-change anchor
+    private property <int> anchor_top: max(0, floor((-list_view.content-y) / item_height));
+    private property <length> anchor_offset: max(0px, -(list_view.content-y) - anchor_top * item_height);
+    private property <int> scroll_target: GuiState.list_scroll_target;
+
+    function publish_anchor() {
+        if (root.visible) {
+            GuiState.list_anchor_top = anchor_top;
+            GuiState.list_anchor_offset = anchor_offset;
+        }
+    }
+
+    changed anchor_top => { publish_anchor(); }
+    changed anchor_offset => { publish_anchor(); }
+    changed visible => {
+        if (root.visible) {
+            publish_anchor();
+        }
+    }
+    changed scroll_target => {
+        if (root.visible) {
+            if (scroll_target >= 0) {
+                list_view.content-y = - (scroll_target * item_height + GuiState.list_scroll_offset);
+            }
+            GuiState.list_scroll_target = -1;
         }
     }
 

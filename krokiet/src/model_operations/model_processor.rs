@@ -347,7 +347,7 @@ impl ModelProcessor {
         weak_app
             .upgrade_in_event_loop(move |app| {
                 // fork: thumbnail-grid
-                crate::features::thumbnail_grid::viewport::capture(&app);
+                crate::features::thumbnail_grid::viewport::capture_removal(&app);
                 let mut new_model_after_removing_useless_items = self.clean_groups(new_simple_model.to_vec_model());
                 // Selection cache was invalidated, so we need to reset it
                 for e in &mut new_model_after_removing_useless_items {

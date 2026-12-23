@@ -11,38 +11,47 @@ cargo test -p krokiet
 The core tests generate their QR fixtures at runtime with the `qrcode` dev-dependency, so no
 binary fixture is stored in the repository. They cover normal, inverted, one-file,
 same-content, different-content, broken-image, decoder-panic, archive-member, natural-order,
-metadata, changed-member, corrupt-archive, archive grouping defaults, within-archive and
-cross-archive comparison options, archive group sort order, dry-run, rewrite, whole-archive,
+metadata, changed-member, corrupt-archive, content/path/hash grouping fallbacks, archive scope
+selection, archive group sort order, hash/cache isolation, dry-run, rewrite, whole-archive,
 changed-archive, read-only archive, archive limits, preview extraction, swap-failure,
 journal-recovery, trash-failure and cancellation cases. The decoder-panic case uses the public
 rqrr#59 reproduction input, which makes rqrr 0.11 panic on a 43x43 grayscale image. It is only
 meaningful in an unwinding build; `panic = "abort"` cannot isolate the panic. Krokiet tests cover
-the archive header content, empty similarity when comparison is off, group sort adjacency and
-column mapping, header identity in the row diff and the default values of the new settings.
+the archive and folder header content, empty similarity when comparison is off, group sort
+adjacency and column mapping, header identity in the row diff and grouping mode/hash migration
+plus persistence.
 
 ## Manual Windows pass
 
 1. Build and install the Windows release.
 2. Open `Images with QR Codes` from the left panel.
 3. Add a folder containing at least one QR image and press Scan.
-4. Confirm the group header shows the decoded content and the preview works.
-5. Add a second copy with the same content and confirm it joins the same visual group.
+4. Confirm the group header shows the decoded content and the preview works. Confirm the
+   Similarity column is empty and no perceptual hashes are computed by default.
+5. Add a second copy with the same content and confirm it joins the same group. Check
+   `Calculate perceptual hashes`, confirm the grouping radio switches to visual similarity and
+   same-content copies still group; switch to `By QR content` and confirm the radio changes while
+   hashes are not calculated.
 6. Add a different QR code and confirm it forms a separate group.
-7. Confirm a one-file QR group remains visible.
+7. Confirm a one-file QR group remains visible. Choose `By folder or archive path` and confirm
+   loose images from one folder form one group with the folder name in the header.
 8. Enable `Scan images inside archives (ZIP/CBZ/7z/RAR)`, add a folder with two `.cbz` files
-   containing QR pages, and confirm each archive is one group ordered by archive path; the
-   group header shows the archive name and path.
-9. Confirm the preview shows the page, that the Similarity column is empty while page
-   comparison is off, and that delete, move and trash are not available while archive mode is
-   enabled.
-10. Enable `Compare pages inside one archive` and rescan an archive with visibly different
-    pages sharing one QR payload: it splits into subgroups. Enable `Group results by archive`
-    off and `Compare pages across archives`: identical pages from two archives merge into one
-    group. The cross-archive checkbox is disabled while grouping by archive is on.
-11. Sort groups by archive name, page count and total size from the QR toolbar, then click the
+   containing QR pages. With `By folder or archive path` each archive is one group ordered by
+   archive path and the header shows the archive name and path. With `Calculate perceptual
+   hashes` off, archive results fall back to QR content grouping and the visual-hash radio is
+   disabled with a fallback hint.
+9. Confirm the preview shows the page, Similarity stays empty while comparison is off, and
+   delete, move and trash are not available while archive mode is enabled.
+10. Enable `Calculate perceptual hashes`, `Compare pages inside one archive`, and rescan an
+    archive with visibly different pages sharing one QR payload: it splits into subgroups.
+    Select `Compare pages across archives` and confirm `Compare pages inside one archive` is
+    cleared; rescan identical pages from two archives and confirm they merge into one group.
+    With neither comparison selected, archive pages fall back to a content group with no
+    Similarity.
+11. Sort groups by path/archive, page count and total size from the QR toolbar, then click the
     matching column headers: whole groups reorder and headers stay attached to their rows.
     Sort by page count and confirm pages inside each archive keep page order. Start a new scan
-    and confirm the sort resets to archive name ascending.
+    and confirm the sort resets to path/archive ascending.
 12. Add a corrupt `.cbz` next to a valid one and confirm the valid archive still produces a
     group and the corrupt one only produces a warning.
 13. Scan a folder with many archives and press Stop: the run ends promptly and no further archive
@@ -85,13 +94,15 @@ Never run this on the source library. Copy one real `.cbz` into a scratch folder
     open with the kept pages, the source must be in the recycle bin, and the rows must point at
     the new file.
 13. Put an existing `.cbz` next to a `.cbr` copy: planning must be refused and no file written.
-14. Toggle `Scan images inside archives (ZIP/CBZ/7z/RAR)` and check the sub-settings: grouping by
-    archive is on by default, comparison is off, the comparison controls are disabled while
-    archive scanning is on and no comparison is enabled, and `Compare pages across archives` is
-    disabled while grouping by archive is on. Expand the note under the options: it must start
-    collapsed and explain the supported formats, the default archive grouping, the conversion,
-    the disk read/write cost, the storage endurance advice and that each archive is written once
-    when all pages are removed together.
+14. Toggle `Scan images inside archives (ZIP/CBZ/7z/RAR)` and check the sub-settings: grouping
+    defaults to visual similarity but hashes are off, so the visual-hash radio is disabled and
+    the fallback hint says results are grouped by QR content; the archive comparison boxes are
+    hidden until hashes are on and visual hash mode is selected; hash controls are disabled
+    unless hashes are actually used. Expand the note under the options: it must start collapsed
+    and explain the supported formats, path grouping, the conversion, the disk read/write
+    cost, the storage endurance advice and that each archive is written once when all pages are
+    removed together. Check that an explicit grouping radio and hash choice survive closing and
+    reopening the app.
 15. Confirm the removal popup states the estimated write size, the required free space, that the
     old archive stays in the recycle bin until it is emptied, and the storage advice.
 16. Fill the target drive (or simulate a small volume) so the plan needs more space than is free:

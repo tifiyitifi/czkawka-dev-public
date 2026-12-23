@@ -87,7 +87,7 @@ export component SimilarImagesAntiDuplList inherits Rectangle {
             }
 
             table := SelectableTableView {
-                visible: !Settings.similar_images_antidupl_grid_view;
+                visible: !Settings.similar_images_antidupl_grid_view && GuiState.active_tab == ActiveTab.SimilarImagesAntiDupl;
                 // Slint layouts keep invisible items in the layout, so zero all three bounds to collapse the hidden view.
                 preferred-height: 0px;
                 min-height: 0px;

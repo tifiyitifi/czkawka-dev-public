@@ -6,7 +6,7 @@ use slint::{ComponentHandle, Image, Model, VecModel};
 
 use crate::common::StrDataImagesWithQr;
 use crate::features::thumbnail_grid::{GridTool, columns, thumbnails, tool_model};
-use crate::{MainWindow, SingleMainListModel, ThumbnailGridState};
+use crate::{ActiveTab, MainWindow, SingleMainListModel, ThumbnailGridState};
 
 /// One row-level change that can be replayed on the result and thumbnail models.
 #[derive(Clone)]
@@ -210,10 +210,15 @@ fn header_key(tool: GridTool, row: &SingleMainListModel) -> String {
 }
 
 fn item_key(tool: GridTool, row: &SingleMainListModel) -> Option<String> {
+    row_key(tool.active_tab(), row)
+}
+
+/// Stable identity of one result row, shared by the row diff and the viewport anchor.
+pub(crate) fn row_key(active_tab: ActiveTab, row: &SingleMainListModel) -> Option<String> {
     if row.header_row {
         return None;
     }
-    if tool == GridTool::ImagesWithQr {
+    if active_tab == ActiveTab::ImagesWithQr {
         // The extracted preview survives an archive rewrite, unlike the member index, so it is
         // the stable identity while the temporary files live.
         let preview = str_at(row, StrDataImagesWithQr::PreviewPath as usize);
@@ -221,9 +226,8 @@ fn item_key(tool: GridTool, row: &SingleMainListModel) -> Option<String> {
             return Some(format!("I|{preview}"));
         }
     }
-    let columns = columns(tool);
-    let path = str_at(row, columns.path);
-    let name = str_at(row, columns.name);
+    let path = str_at(row, active_tab.get_str_path_idx());
+    let name = str_at(row, active_tab.get_str_name_idx());
     Some(format!("I|{path}\u{0}{name}"))
 }
 
@@ -346,6 +350,22 @@ mod tests {
 
         assert_rows_eq(&to_rows(&patched), &new);
         assert!(matches!(updates.first(), Some(RowUpdate::Insert { index: 2, .. })));
+    }
+
+    #[test]
+    fn path_group_headers_from_different_directories_stay_distinct() {
+        let header_at = |path: &str, name: &str| {
+            let mut row = header("payload");
+            let mut strings: Vec<SharedString> = row.val_str.iter().collect();
+            strings[StrDataImagesWithQr::Path as usize] = path.into();
+            strings[StrDataImagesWithQr::Name as usize] = name.into();
+            row.val_str = ModelRc::new(VecModel::from(strings));
+            row
+        };
+        let rows = vec![header_at("/one", "one"), header_at("/two", "two")];
+        let keys = keys(GridTool::ImagesWithQr, &rows);
+        assert_ne!(keys[0], keys[1]);
+        assert!(diff_rows(GridTool::ImagesWithQr, &rows, &rows).is_empty());
     }
 
     #[test]

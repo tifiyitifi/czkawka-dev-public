@@ -41,10 +41,28 @@ These rules are verified by hand because the behaviour lives in Slint layout cod
    instead of snapping back to the first group.
 2. Switch to List and back to Grid. The first visible group stays under the pointer.
 3. Drag the preview splitter and change the thumbnail size. The grid keeps the same group.
-4. Mark and remove a tile in group 3. Group 3's header stays under the pointer; remove the whole
-   group and group 4 moves into its place.
-5. Repeat the scroll check on Similar Images and Images with QR. Each tab keeps its own offset and
+4. Mark and remove a tile in group 3. Group 3's tile row stays under the pointer. Now check many
+   images spread across groups 3-8 and remove them: the grid lands on the nearest surviving row
+   before the old viewport instead of jumping to a later group.
+5. Delete the image shown in the preview. While its tile row survives, the top row stays under the
+   pointer; when the whole row is gone, the nearest surviving row before it is shown at the top.
+6. Repeat the scroll check on Similar Images and Images with QR. Each tab keeps its own offset and
    scrolling one tab does not move another.
+7. On a result with more than 4096 rows above the viewport, remove the anchored row together with
+   every row in that 4096-row window. The view lands on the nearest surviving row after the
+   viewport; rows farther up are intentionally outside the fallback window (TG26).
+
+## TG25 - list anchor
+
+1. Switch Images with QR to List and scroll to the middle of a large result. Check images spread
+   across the groups above and below, then delete: the first visible row stays at its row offset,
+   or the nearest surviving row before it moves to the top. The list never shows a much later
+   group.
+2. Delete the previewed row. The row above it, not a later group, takes the top.
+3. Switch to another tool and delete there. The QR list keeps its own offset and does not move.
+4. On a list with more than 4096 rows above the viewport, remove the anchored row and the whole
+   4096-row fallback window above it. The list lands on the nearest surviving row after the
+   viewport (TG26).
 
 ## TG19 - rebuild keeps the tile position
 

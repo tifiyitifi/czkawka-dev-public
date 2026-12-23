@@ -20,32 +20,32 @@ const MAXIMUM_IMAGE_PIXELS: u64 = 2_000_000_000;
 /// Decodes one image. A `panic = "abort"` build cannot isolate an rqrr panic; the guard only
 /// exists where unwinding is available.
 #[cfg(panic = "unwind")]
-pub(crate) fn process_entry(entry: ImagesWithQrEntry, params: &SimilarImagesParameters) -> Result<ImagesWithQrEntry, String> {
+pub(crate) fn process_entry(entry: ImagesWithQrEntry, params: &SimilarImagesParameters, compute_hashes: bool) -> Result<ImagesWithQrEntry, String> {
     let path = entry_display_path(&entry);
     // rqrr 0.11 panics on degenerate grids; isolate the failure to one image.
-    match panic::catch_unwind(AssertUnwindSafe(|| process_entry_inner(entry, params))) {
+    match panic::catch_unwind(AssertUnwindSafe(|| process_entry_inner(entry, params, compute_hashes))) {
         Ok(result) => result,
         Err(_) => Err(flc!("core_qr_decoder_failed", path = path)),
     }
 }
 
 #[cfg(not(panic = "unwind"))]
-pub(crate) fn process_entry(entry: ImagesWithQrEntry, params: &SimilarImagesParameters) -> Result<ImagesWithQrEntry, String> {
-    process_entry_inner(entry, params)
+pub(crate) fn process_entry(entry: ImagesWithQrEntry, params: &SimilarImagesParameters, compute_hashes: bool) -> Result<ImagesWithQrEntry, String> {
+    process_entry_inner(entry, params, compute_hashes)
 }
 
 #[cfg(panic = "unwind")]
-pub(crate) fn process_entry_with_bytes(entry: ImagesWithQrEntry, params: &SimilarImagesParameters, bytes: Vec<u8>) -> Result<ImagesWithQrEntry, String> {
+pub(crate) fn process_entry_with_bytes(entry: ImagesWithQrEntry, params: &SimilarImagesParameters, compute_hashes: bool, bytes: Vec<u8>) -> Result<ImagesWithQrEntry, String> {
     let path = entry_display_path(&entry);
-    match panic::catch_unwind(AssertUnwindSafe(|| process_entry_with_optional_bytes(entry, params, Some(bytes)))) {
+    match panic::catch_unwind(AssertUnwindSafe(|| process_entry_with_optional_bytes(entry, params, compute_hashes, Some(bytes)))) {
         Ok(result) => result,
         Err(_) => Err(flc!("core_qr_decoder_failed", path = path)),
     }
 }
 
 #[cfg(not(panic = "unwind"))]
-pub(crate) fn process_entry_with_bytes(entry: ImagesWithQrEntry, params: &SimilarImagesParameters, bytes: Vec<u8>) -> Result<ImagesWithQrEntry, String> {
-    process_entry_with_optional_bytes(entry, params, Some(bytes))
+pub(crate) fn process_entry_with_bytes(entry: ImagesWithQrEntry, params: &SimilarImagesParameters, compute_hashes: bool, bytes: Vec<u8>) -> Result<ImagesWithQrEntry, String> {
+    process_entry_with_optional_bytes(entry, params, compute_hashes, Some(bytes))
 }
 
 fn entry_display_path(entry: &ImagesWithQrEntry) -> String {
@@ -55,11 +55,16 @@ fn entry_display_path(entry: &ImagesWithQrEntry) -> String {
         .map_or_else(|| entry.path.to_string_lossy().to_string(), |member| member.name.clone())
 }
 
-fn process_entry_inner(entry: ImagesWithQrEntry, params: &SimilarImagesParameters) -> Result<ImagesWithQrEntry, String> {
-    process_entry_with_optional_bytes(entry, params, None)
+fn process_entry_inner(entry: ImagesWithQrEntry, params: &SimilarImagesParameters, compute_hashes: bool) -> Result<ImagesWithQrEntry, String> {
+    process_entry_with_optional_bytes(entry, params, compute_hashes, None)
 }
 
-fn process_entry_with_optional_bytes(mut entry: ImagesWithQrEntry, params: &SimilarImagesParameters, member_bytes: Option<Vec<u8>>) -> Result<ImagesWithQrEntry, String> {
+fn process_entry_with_optional_bytes(
+    mut entry: ImagesWithQrEntry,
+    params: &SimilarImagesParameters,
+    compute_hashes: bool,
+    member_bytes: Option<Vec<u8>>,
+) -> Result<ImagesWithQrEntry, String> {
     let image = if let Some(member) = entry.archive.clone() {
         let bytes = match member_bytes {
             Some(bytes) => bytes,
@@ -80,7 +85,9 @@ fn process_entry_with_optional_bytes(mut entry: ImagesWithQrEntry, params: &Simi
     }
 
     entry.payloads = payloads;
-    entry.hashes = compute_hashes(&image, params);
+    if compute_hashes {
+        entry.hashes = compute_hashes_for_image(&image, params);
+    }
     Ok(entry)
 }
 
@@ -124,7 +131,7 @@ fn decode_gray(gray: &GrayImage) -> BTreeSet<String> {
         .collect()
 }
 
-fn compute_hashes(image: &DynamicImage, params: &SimilarImagesParameters) -> Vec<ImHash> {
+fn compute_hashes_for_image(image: &DynamicImage, params: &SimilarImagesParameters) -> Vec<ImHash> {
     let hasher = HasherConfig::new()
         .hash_size(params.hash_size as u32, params.hash_size as u32)
         .hash_alg(params.hash_alg)

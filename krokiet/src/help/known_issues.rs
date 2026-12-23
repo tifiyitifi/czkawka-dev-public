@@ -39,6 +39,7 @@ fn known_issues() -> HelpTab {
                 flk!("help_known_issues_archive_limits_body"),
             ],
         ),
+        (flk!("help_known_issues_anchor_heading"), vec![flk!("help_known_issues_anchor_body")]),
     ];
     tab(flk!("help_tab_known_issues"), issue_blocks(issues))
 }

@@ -1,5 +1,5 @@
 import { Button, CheckBox, ComboBox, LineEdit, ScrollView, Slider } from "std-widgets.slint";
-import { ActiveTab } from "../globals/common.slint";
+import { ActiveTab, QrGroupingMode } from "../globals/common.slint";
 import { DiskUsageState } from "../globals/disk_usage_state.slint";
 import { Settings } from "../globals/settings.slint";
 import { GuiState } from "../globals/gui_state.slint";
@@ -11,6 +11,7 @@ import { Callabler } from "../globals/callabler.slint";
 import { HintText } from "../components/hint_text.slint";
 import { AntiDuplCallabler, AntiDuplState } from "../features/similar_images_antidupl/actions.slint";
 import { ArchiveScanNote } from "../features/images_with_qr/archive_note.slint";
+import { GroupingModeRadio } from "../features/images_with_qr/grouping_radio.slint";
 import { ThumbnailGridCallabler, ThumbnailGridState } from "../features/thumbnail_grid/state.slint";
 
 component ComboBoxWrapper inherits HorizontalLayout {
@@ -192,6 +193,19 @@ export component ToolSettings inherits ScrollView {
     callback close_requested();
     // Wrapped text is measured at its current width, so hints need an explicit one for the popup height to be right
     private property <length> hint_width: root.width - 36px;
+    // fork: images-with-qr
+    private property <bool> qr_hash_used: Settings.images_with_qr_compute_hashes
+        && Settings.images_with_qr_grouping_mode == QrGroupingMode.VisualHash
+        && (!Settings.images_with_qr_scan_archives || Settings.images_with_qr_compare_within_archive || Settings.images_with_qr_compare_across_archives);
+    private property <bool> qr_archive_compare_visible: Settings.images_with_qr_scan_archives
+        && Settings.images_with_qr_compute_hashes
+        && Settings.images_with_qr_grouping_mode == QrGroupingMode.VisualHash;
+    private property <bool> qr_hash_disabled_hint: !Settings.images_with_qr_compute_hashes
+        && Settings.images_with_qr_grouping_mode == QrGroupingMode.VisualHash;
+    private property <bool> qr_archive_scope_hint: Settings.images_with_qr_scan_archives
+        && Settings.images_with_qr_compute_hashes
+        && Settings.images_with_qr_grouping_mode == QrGroupingMode.VisualHash
+        && !(Settings.images_with_qr_compare_within_archive || Settings.images_with_qr_compare_across_archives);
 
     preferred-height: min(content.preferred-height, root.limit_height);
     min-height: 0px;
@@ -245,10 +259,6 @@ export component ToolSettings inherits ScrollView {
             spacing: 5px;
             padding: 10px;
 
-            property <bool> comparison_enabled: !Settings.images_with_qr_scan_archives
-                || Settings.images_with_qr_compare_within_archive
-                || (!Settings.images_with_qr_group_by_archive && Settings.images_with_qr_compare_across_archives);
-
             OptionsGroupHeader {
                 title: Translations.subsettings_images_with_qr_archive_options_text;
                 hint: Translations.subsettings_images_with_qr_archive_options_hint_text;
@@ -260,34 +270,84 @@ export component ToolSettings inherits ScrollView {
                 checked <=> Settings.images_with_qr_scan_archives;
             }
 
+            ArchiveScanNote { }
+
+            Rectangle {
+                height: 6px;
+            }
+
+            OptionsGroupHeader {
+                title: Translations.subsettings_images_with_qr_grouping_options_text;
+                hint: Translations.subsettings_images_with_qr_grouping_options_hint_text;
+                hint_width: root.hint_width;
+            }
+
             VerticalLayout {
                 padding-left: 16px;
                 spacing: 2px;
 
-                CheckBoxWrapper {
-                    enabled: Settings.images_with_qr_scan_archives;
-                    text: Translations.subsettings_images_with_qr_group_by_archive_text;
-                    checked <=> Settings.images_with_qr_group_by_archive;
+                GroupingModeRadio {
+                    text: Translations.images_with_qr_grouping_by_qr_content_text;
+                    checked: Settings.images_with_qr_grouping_mode == QrGroupingMode.Content;
+                    selected => {
+                        Settings.images_with_qr_grouping_mode = QrGroupingMode.Content;
+                    }
                 }
 
-                CheckBoxWrapper {
-                    enabled: Settings.images_with_qr_scan_archives;
-                    text: Translations.subsettings_images_with_qr_compare_within_archive_text;
-                    checked <=> Settings.images_with_qr_compare_within_archive;
+                GroupingModeRadio {
+                    enabled: Settings.images_with_qr_compute_hashes;
+                    text: Translations.images_with_qr_grouping_by_visual_hash_text;
+                    checked: Settings.images_with_qr_grouping_mode == QrGroupingMode.VisualHash;
+                    selected => {
+                        Settings.images_with_qr_grouping_mode = QrGroupingMode.VisualHash;
+                    }
                 }
 
-                CheckBoxWrapper {
-                    enabled: Settings.images_with_qr_scan_archives && !Settings.images_with_qr_group_by_archive;
-                    text: Translations.subsettings_images_with_qr_compare_across_archives_text;
-                    checked <=> Settings.images_with_qr_compare_across_archives;
+                GroupingModeRadio {
+                    text: Translations.images_with_qr_grouping_by_path_text;
+                    checked: Settings.images_with_qr_grouping_mode == QrGroupingMode.Path;
+                    selected => {
+                        Settings.images_with_qr_grouping_mode = QrGroupingMode.Path;
+                    }
                 }
 
-                if Settings.images_with_qr_scan_archives && Settings.images_with_qr_group_by_archive: HintText {
-                    text: Translations.images_with_qr_compare_across_hint_text;
+                if root.qr_hash_disabled_hint: HintText {
+                    hint_text: Translations.images_with_qr_grouping_hash_disabled_hint_text;
+                }
+
+                if root.qr_archive_scope_hint: HintText {
+                    hint_text: Translations.images_with_qr_grouping_archive_scope_hint_text;
+                }
+
+                if root.qr_archive_compare_visible: VerticalLayout {
+                    padding-top: 4px;
+                    spacing: 2px;
+
+                    CheckBoxWrapper {
+                        text: Translations.subsettings_images_with_qr_compare_within_archive_text;
+                        checked <=> Settings.images_with_qr_compare_within_archive;
+                        toggled => {
+                            if (Settings.images_with_qr_compare_within_archive) {
+                                Settings.images_with_qr_compare_across_archives = false;
+                            }
+                        }
+                    }
+
+                    CheckBoxWrapper {
+                        text: Translations.subsettings_images_with_qr_compare_across_archives_text;
+                        checked <=> Settings.images_with_qr_compare_across_archives;
+                        toggled => {
+                            if (Settings.images_with_qr_compare_across_archives) {
+                                Settings.images_with_qr_compare_within_archive = false;
+                            }
+                        }
+                    }
+
+                    HintText {
+                        hint_text: Translations.images_with_qr_compare_across_hint_text;
+                    }
                 }
             }
-
-            ArchiveScanNote { }
 
             Rectangle {
                 height: 6px;
@@ -299,8 +359,22 @@ export component ToolSettings inherits ScrollView {
                 hint_width: root.hint_width;
             }
 
+            CheckBoxWrapper {
+                text: Translations.subsettings_images_with_qr_compute_hashes_text;
+                checked <=> Settings.images_with_qr_compute_hashes;
+                toggled => {
+                    if (Settings.images_with_qr_compute_hashes && Settings.images_with_qr_grouping_mode == QrGroupingMode.Content) {
+                        Settings.images_with_qr_grouping_mode = QrGroupingMode.VisualHash;
+                    }
+                }
+            }
+
+            HintText {
+                hint_text: Translations.subsettings_images_with_qr_compute_hashes_hint_text;
+            }
+
             ImageScanOptions {
-                enabled: comparison_enabled;
+                enabled: root.qr_hash_used;
             }
 
             Rectangle {
@@ -314,7 +388,7 @@ export component ToolSettings inherits ScrollView {
             }
 
             ImageFilterOptions {
-                enabled: comparison_enabled;
+                enabled: root.qr_hash_used;
             }
 
             ThumbnailGridOptions { }

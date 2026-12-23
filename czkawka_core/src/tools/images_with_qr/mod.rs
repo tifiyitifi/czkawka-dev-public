@@ -101,6 +101,9 @@ pub struct QrImageGroup {
     /// Whether visual similarity was compared for this group; false leaves the similarity column blank.
     #[serde(default = "default_compared")]
     pub compared: bool,
+    /// Path scope of a path or single-archive group, used for its header and stable row identity.
+    #[serde(default)]
+    pub scope_path: Option<PathBuf>,
 }
 
 fn default_compared() -> bool {
@@ -139,19 +142,50 @@ impl QrImageGroup {
 
 /// Grouping and comparison choices for Images with QR.
 ///
-/// Archive grouping is on by default so a removal stays inside one archive. Visual comparison is
-/// opt-in; `compare_across_archives` only applies when `group_by_archive` is off.
+/// Hashes are only computed for visual comparison: `VisualHash` requires `compute_hashes`, and in
+/// archive scans it also requires a comparison scope. Otherwise grouping falls back to QR content.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum QrGroupingMode {
+    Content,
+    #[default]
+    VisualHash,
+    Path,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct QrGroupingOptions {
-    pub group_by_archive: bool,
+    #[serde(default)]
+    pub mode: QrGroupingMode,
+    #[serde(default)]
+    pub compute_hashes: bool,
+    #[serde(default)]
     pub compare_within_archive: bool,
+    #[serde(default)]
     pub compare_across_archives: bool,
+}
+
+impl QrGroupingOptions {
+    /// Whether this scan actually computes and uses perceptual hashes.
+    pub const fn uses_hashes(self, archive_scan: bool) -> bool {
+        self.compute_hashes && matches!(self.mode, QrGroupingMode::VisualHash) && (!archive_scan || self.compare_within_archive || self.compare_across_archives)
+    }
+
+    /// Grouping mode after disabling hashes or an archive comparison with no scope.
+    pub const fn effective_mode(self, archive_scan: bool) -> QrGroupingMode {
+        match self.mode {
+            QrGroupingMode::Path => QrGroupingMode::Path,
+            QrGroupingMode::VisualHash if self.uses_hashes(archive_scan) => QrGroupingMode::VisualHash,
+            QrGroupingMode::Content | QrGroupingMode::VisualHash => QrGroupingMode::Content,
+        }
+    }
 }
 
 impl Default for QrGroupingOptions {
     fn default() -> Self {
         Self {
-            group_by_archive: true,
+            mode: QrGroupingMode::VisualHash,
+            compute_hashes: false,
             compare_within_archive: false,
             compare_across_archives: false,
         }
@@ -271,6 +305,11 @@ impl ImagesWithQr {
                 entry.modified_date = member.archive_modified_date;
                 true
             });
+            if let Some(scope_path) = &group.scope_path
+                && let Some(refresh) = by_path.get(scope_path.as_path())
+            {
+                group.scope_path = Some(refresh.new_archive_path.clone());
+            }
         }
         self.groups.retain(|group| !group.files.is_empty());
         self.information.number_of_qr_images = self.groups.iter().map(|group| group.files.len()).sum();

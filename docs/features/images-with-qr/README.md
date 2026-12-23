@@ -3,17 +3,25 @@
 Status: implemented for the Windows Krokiet desktop build.
 
 The tool scans the selected image files, decodes the QR codes they contain, and lists the
-pictures that carry at least one code. Pictures with the same decoded content are grouped
-together and then split by visual similarity, so two different QR targets are never mixed
-in one group. A QR picture without a similar partner is shown as a one-file group.
+pictures that carry at least one code. Pictures are grouped by QR content, by folder/archive
+path, or by visual similarity when perceptual hashes are enabled. Different QR targets are
+never mixed in one group, and a picture without a partner is shown as a one-file group.
 
 ## Scope
 
 - One result row per image, under a synthetic group header that shows the decoded content
   summary.
 - Normal and inverted QR codes are decoded. Rotated codes are handled by the decoder.
-- Multiple codes in one image are sorted and deduplicated before they form the group key.
-- The same visual-similarity parameters as Similar Images are reused.
+- Multiple codes in one image are sorted and deduplicated before they form the grouping key.
+- Result grouping is a persisted radio choice: QR content, visual similarity (perceptual hash),
+  or folder/archive path. The default choice is visual similarity, but perceptual hashes are
+  calculated only when the separate opt-in checkbox is enabled (off by default) and the chosen
+  mode actually uses them. Without hashes, visual similarity falls back to QR content grouping.
+- In path mode, loose images are grouped by parent directory and archive members by archive
+  path. Group headers show the directory or archive name and path.
+- The same visual-similarity parameters as Similar Images are reused when hashes are enabled.
+  Hashing is skipped entirely for content/path modes and for archive scans without a comparison
+  scope.
 - Existing preview, selection, delete, trash, move and save actions are reused for loose
   images.
 - Show in file manager locates a result in the file manager: a loose image is selected, an
@@ -22,10 +30,10 @@ in one group. A QR picture without a similar partner is shown as a one-file grou
 - A source switch scans `.zip`, `.jar`, `.cbz`, `.7z`, `.cb7`, `.rar` and `.cbr` archives instead
   of loose images. The format is detected from the file content, not the extension. The scan
   itself is read-only: delete, move and trash stay hidden for archive rows.
-- Archive results are grouped by archive by default: each archive is one group ordered by its
-  path and its header shows the archive name and path. Page comparison is off by default and
-  can be enabled inside one archive or across archives in the sub-settings; cross-archive
-  comparison only applies when grouping by archive is off. With comparison off, the Similarity
+- Archive results can be grouped by archive path (one group per archive), by QR content
+  across archives, or by visual similarity inside or across archives. Visual comparison is off
+  unless perceptual hashes are enabled and an archive comparison scope is selected; cross-archive
+  and within-archive comparison are mutually exclusive. With comparison off, the Similarity
   column stays empty for rows and headers.
 - Group-level sorting is available from any column header and from the group sort control in
   the tool toolbar: whole groups move together and keep each header before its rows. The in-place
@@ -49,10 +57,11 @@ in one group. A QR picture without a similar partner is shown as a one-file grou
   abort the rest of the scan.
 - Decoded archive members are cached per archive (path, size, modification date and member
   identity) in `cache_images_with_qr_archives_*.bin`, including members without a QR code, so a
-  repeated scan only decodes new or changed pages. A rewritten archive gets a new size and
-  modification date, so its members are decoded again while the other archives keep hitting
-  the cache. Solid RAR/7z archives still have to be decompressed up to the wanted page, so the
-  cache only saves image decoding there.
+  repeated scan only decodes new or changed pages. Loose-image and archive cache file names carry
+  whether perceptual hashes were calculated, so a no-hash cache is never reused by a hashing scan.
+  A rewritten archive gets a new size and modification date, so its members are decoded again
+  while the other archives keep hitting the cache. Solid RAR/7z archives still have to be
+  decompressed up to the wanted page, so the cache only saves image decoding there.
 
 ## Non-goals
 
@@ -75,8 +84,8 @@ czkawka_core/src/tools/images_with_qr/
   archive_tests.rs  format, identity and limit tests
   archive_cache.rs  per-archive QR result cache, versioning, stale checks and eviction
   core.rs         loose-image and archive scanning pipelines
-  decode.rs       QR decoding and perceptual hashing, from a path or from member bytes
-  grouping.rs     payload buckets and visual clusters
+  decode.rs       QR decoding and opt-in perceptual hashing, from a path or member bytes
+  grouping.rs     content buckets, path scopes and visual clusters
   rewrite.rs      plan/validate/execute archive member removal
   rewrite_journal.rs  journal state, atomic swap helpers and crash recovery
 krokiet/src/features/images_with_qr/
@@ -88,6 +97,7 @@ krokiet/src/features/result_reveal/
   tests.rs        target resolution and fallback decisions
 krokiet/ui/features/images_with_qr/
   list.slint      result table
+  grouping_radio.slint  radio row for the grouping mode
   remove.slint    dry-run confirmation popup
   archive_note.slint  collapsible format and conversion note under the source switch
 docs/features/images-with-qr/

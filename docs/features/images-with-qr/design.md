@@ -19,45 +19,47 @@
    file or other version is a miss. The cache file uses its own versioned name
    `cache_images_with_qr_archives_<params>_<version>.bin`, is capped by evicting the least
    recently seen archives and is recognized by the cache cleaner.
-5. For a new or changed file, `decode.rs` loads it once, decodes QR codes from the luma image,
-   retries with inverted luminance when the first pass finds nothing, and computes perceptual
-   hashes only when at least one code was found. An archive member is read from the archive into
-   memory and decoded from bytes; the bytes are dropped immediately.
-6. `grouping.rs` picks a bucket key from `QrGroupingOptions`:
+5. For a new or changed file, `decode.rs` loads it once, decodes QR codes from the luma image
+   and, when the first pass finds nothing, retries with inverted luminance. Perceptual hashes
+   are computed only when at least one code was found and `QrGroupingOptions::uses_hashes`
+   says the scan will use them; otherwise the entry keeps an empty hash list. An archive member
+   is read from the archive into memory and decoded from bytes; the bytes are dropped
+   immediately. Both the loose-image and archive cache file names include the hash-use flag
+   (`0`/`1`), so hashed and unhashed results never share cache records.
+6. `grouping.rs` resolves the requested `QrGroupingMode` to an effective mode:
+   `Path` stays path; `VisualHash` becomes content when hashes are off, or in an archive scan
+   when no comparison scope is selected; `Content` stays content.
 
-   | group_by_archive | compare_within | compare_across | Bucket key | Clustering |
-   | --- | --- | --- | --- | --- |
-   | on | off | ignored | Archive(path) | none |
-   | on | on | ignored | ArchiveAndPayload(path, payloads) | inside bucket |
-   | off | on | off | ArchiveAndPayload(path, payloads) | inside bucket |
-   | off | off | off | Payload(payloads) | none |
-   | off | any | on | Payload(payloads) | global |
+   | Effective mode | Loose images | Archive members |
+   | --- | --- | --- |
+   | `Content` | `Payload(payloads)` without clustering | `Payload(payloads)` across archives without clustering |
+   | `Path` | `ParentDirectory` without clustering | `Archive(path)` without clustering |
+   | `VisualHash` | `Payload(payloads)` with global clustering | within scope: `ArchiveAndPayload(path, payloads)` clustered; across scope: `Payload(payloads)` clustered |
 
-   Loose images always use `Payload(payloads)` with global clustering. The defaults are
-   `group_by_archive = true`, `compare_within_archive = false`,
-   `compare_across_archives = false`, so an archive is one group and a removal rewrites only
-   that archive. While archive grouping is on, cross-archive comparison is ignored.
+   `compare_across_archives` is mutually exclusive with `compare_within_archive` in the UI and
+   takes precedence if both are ever set. The UI defaults the grouping radio to `VisualHash`
+   and the separate hash checkbox to off, so a fresh scan defaults to content grouping.
 7. Inside a clustered bucket, a BK-tree over the perceptual hashes and a disjoint-set union
    build visual clusters. A non-clustered bucket becomes one group with `compared = false` and
    every difference 0 in natural page order (`archive::natural_cmp` on the member name).
    The cluster anchor is the largest file; every other entry stores its minimum hash distance
-   to the anchor and the cluster is sorted by that distance. Archive groups are ordered by
-   archive path when the grouping is archive-scoped; otherwise groups stay sorted by total size
-   descending.
+   to the anchor and the cluster is sorted by that distance. Path-scoped groups (path mode and
+   within-archive clusters) carry their scope in `QrImageGroup.scope_path` and are ordered by
+   scope path; other groups stay sorted by total size descending. Header rows use the scope
+   path name when present, falling back to the archive path for restored groups.
 8. Krokiet converts each group into a synthetic header row plus one row per file. The header
-   carries the archive name and path, total size, modification date, distinct payload count and
-   a payload summary (`N different QR content sets` when the group spans several sets). Rows
-   and headers leave the Similarity column empty when `compared` is false. For an archive
+   carries the folder/archive name and path, total size, modification date, distinct payload
+   count and a payload summary (`N different QR content sets` when the group spans several sets).
+   Rows and headers leave the Similarity column empty when `compared` is false. For an archive
    member it extracts only the QR hits to a temporary preview directory and points the hidden
    preview column at that copy. The extraction is its own progress stage
    (`ImagesWithQrStage::ExtractingPreviews`): it reads one archive at a time, sends one progress
    update per archive and stops between archives when a stop is requested. The preview path is
-   written into the tool entry itself, not a
-   throwaway copy, so the in-place refresh after a removal keeps the identity of every surviving
-   row. The directory name includes a per-scan timestamp and counter, so a
-   concurrent or restarted scan never deletes another scan's previews. The visible path and name
-   stay `archive.zip > member.jpg`. The grid header subtext prefers the archive name followed
-   by the payload summary.
+   written into the tool entry itself, not a throwaway copy, so the in-place refresh after a
+   removal keeps the identity of every surviving row. The directory name includes a per-scan
+   timestamp and counter, so a concurrent or restarted scan never deletes another scan's
+   previews. The visible path and name stay `archive.zip > member.jpg`. The grid header subtext
+   prefers the folder/archive name followed by the payload summary.
 9. The row keeps the member identity in hidden integer columns (`ArchiveMember`, index, CRC32,
    uncompressed size, archive size and modification date). Removal rebuilds the member from
    those columns, so sorting or filtering the table cannot change which member is removed.
@@ -86,14 +88,26 @@ ArchiveMember
   index, name, crc32, uncompressed_size
 
 QrImageGroup
-  payloads: Vec<String>       // sorted union for an archive group without comparison
+  payloads: Vec<String>       // sorted union for a content/path/archive group without clustering
   files: Vec<ImagesWithQrEntry>
   compared: bool              // false leaves the similarity column blank
+  scope_path: Option<PathBuf> // folder or archive path for path and single-archive groups
+
+QrGroupingOptions
+  mode: Content | VisualHash | Path
+  compute_hashes: bool        // off by default
+  compare_within_archive: bool
+  compare_across_archives: bool
 ```
 
-`SavedResults` also stores `QrGroupingOptions` with `serde(default)`, so a session saved before
-the option existed restores with archive grouping on and comparison off. The restored tool uses
-the saved grouping; the current preset applies to the next scan.
+`SavedResults` stores `QrGroupingOptions` with `serde(default)` on every field, so a session
+saved before the mode existed restores with visual-hash mode, hashing off, and comparison off;
+the already-saved groups stay intact and existing archive headers fall back to their archive
+path. Old presets store the legacy `images_with_qr_group_by_archive` plus the two comparison
+booleans; `effective_images_with_qr_grouping_mode` migrates them using the archive scan mode
+(loose presets to visual hash, archive path grouping to path, archive comparison to visual hash,
+archive payload grouping to content) and defaults the hash checkbox to off. The current preset
+applies to the next scan.
 
 The loose-image cache stores empty-payload entries too, so a repeated scan does not decode the
 same non-QR image again. Archive members use the separate per-archive cache above; the preview
@@ -221,12 +235,14 @@ tool.
   older than 24 hours at startup and removes the current ones at exit.
 - `krokiet/ui/features/images_with_qr/list.slint` owns the table.
 - The QR tab hides delete, move and trash while archive mode is enabled.
-- The QR sub-settings are split into `Archive scan options` (scan archives, group by archive,
-  compare within, compare across, collapsible format/cost note) and `Page comparison` (hash
-  size, hash algorithm, resize algorithm, geometric invariance, max difference). The comparison
-  controls are disabled while archive scanning is on and no comparison mode is enabled; they
-  stay active for loose images. `Compare pages across archives` is enabled only when `Group
-  results by archive` is off.
+- The QR sub-settings are split into `Archive scan options` (scan archives, collapsible
+  format/cost note), `Result grouping` (radio choice: QR content, visual similarity, path;
+  archive comparison checkboxes shown only for archive scans with hashes and visual-hash mode),
+  and `Page comparison` (opt-in `Calculate perceptual hashes` checkbox, hash parameters, resize
+  algorithm, geometric invariance, max difference). The visual-hash radio is disabled while hashes
+  are off; checking hashes from content mode switches the radio to visual hash. The two archive
+  comparison checkboxes clear each other. While no scope is selected, archive results fall back
+  to content grouping. Hash parameters are disabled unless hashes are actually used.
 - The QR toolbar carries a group sort ComboBox and an ascending/descending button. Column headers
   and the toolbar share the same `GuiState` sort state; the table header arrows follow the
   toolbar and a column click updates the toolbar.
@@ -236,6 +252,9 @@ tool.
 
 - Payload grouping happens before visual grouping.
 - Visual similarity never merges two payload buckets.
+- Path grouping never splits one folder or archive across groups.
+- Hashing never runs when the effective grouping mode does not use it.
+- Visual similarity settings are ignored when the effective mode is not visual hash.
 - A one-file cluster is kept.
 - Decoded payloads are not written to a log.
 - An archive member is identified by archive path, member index and CRC32, never by name alone.

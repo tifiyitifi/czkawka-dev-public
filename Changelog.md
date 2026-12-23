@@ -1,3 +1,37 @@
+## Version 12.1.1-upstream-12.0.2 - 23.12.2026
+
+### English
+
+#### Highlights
+- Maintenance release with QR grouping modes and smoother handling of large result lists.
+
+#### QR codes
+- Added selectable grouping modes: content, visual similarity and path.
+- Perceptual hashing is now opt-in and skipped when the selected mode does not use it.
+- Path mode groups loose images by folder and archives by archive path; legacy presets migrate automatically.
+- Hashed and unhashed scans now use separate caches.
+
+#### Results and performance
+- Result lists and the thumbnail grid keep the nearest surviving row after mass removals.
+- Bounded anchor scans for the list and grid with a 4096-key fallback window.
+- Documented the fallback window in the feature docs and the in-app Known Issues page.
+
+### 中文
+
+#### 亮点
+- 维护版本，新增二维码分组模式，并改进大型结果列表的流畅度。
+
+#### 二维码
+- 新增可选分组模式：内容、视觉相似度和路径。
+- 感知哈希改为可选，所选模式不需要时跳过计算。
+- 路径模式按文件夹分组散图、按压缩包路径分组压缩包；旧预设自动迁移。
+- 启用与未启用哈希的扫描使用独立缓存。
+
+#### 结果与性能
+- 批量删除后，结果列表和缩略图网格会定位到最近的存活行。
+- 列表与网格的锚点扫描限制在 4096 个键的回退窗口内。
+- 在功能文档和应用内“已知问题”页面（英文、简体中文、繁体中文）补充了该窗口说明。
+
 ## Version 12.1.0-upstream-12.0.2 - 22.12.2026
 
 ### Highlights

@@ -12,6 +12,12 @@ export global GuiState {
     in-out property <image> preview_image;
     in-out property <string> preview_image_path;
 
+    // fork: thumbnail-grid - the visible result list shares its viewport with the model-change anchor
+    in-out property <int> list_anchor_top: -1;
+    in-out property <length> list_anchor_offset: 0px;
+    in-out property <int> list_scroll_target: -1;
+    in-out property <length> list_scroll_offset: 0px;
+
     in-out property <bool> audio_feature_enabled: false;
     in-out property <bool> notifications_feature_enabled: false;
 

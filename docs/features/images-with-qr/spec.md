@@ -7,17 +7,21 @@
 - WHEN a QR code is inverted, THE SYSTEM SHALL detect it by retrying the image with inverted
   luminance.
 - WHEN one image contains several QR codes, THE SYSTEM SHALL use the sorted, deduplicated set
-  of decoded contents as its grouping key when payload grouping is active.
-- WHEN payload grouping or page comparison is active, THE SYSTEM SHALL never place two
-  different QR content sets in the same group.
-- WHEN two loose images, or two archive pages with page comparison enabled, have the same QR
-  content set and their perceptual hashes are within the configured maximum difference, THE
-  SYSTEM SHALL place them in the same group.
-- WHEN two loose images, or two archive pages with page comparison enabled, have the same QR
-  content set but their hashes are farther apart than the configured maximum difference, THE
-  SYSTEM SHALL place them in different groups.
-- WHEN a loose image, or a page when archive comparison is enabled, has no same-content
-  visually similar partner, THE SYSTEM SHALL show it as a one-file group.
+  of decoded contents as its grouping key.
+- WHEN grouping by QR content, by path, or by visual similarity with hashing off, THE SYSTEM
+  SHALL never place two different QR content sets in the same group.
+- WHEN perceptual hashes are calculated and two loose images, or two archive pages with a
+  comparison scope, have the same QR content set and their hashes are within the configured
+  maximum difference, THE SYSTEM SHALL place them in the same group.
+- WHEN perceptual hashes are calculated and two loose images, or two archive pages with a
+  comparison scope, have the same QR content set but their hashes are farther apart than the
+  configured maximum difference, THE SYSTEM SHALL place them in different groups.
+- WHEN perceptual hashes are not calculated, THE SYSTEM SHALL store no hashes for the decoded
+  entry and SHALL NOT cluster by similarity.
+- WHEN perceptual hashes are calculated, THE SYSTEM SHALL do so only in visual similarity mode
+  and, for archive scans, only when an archive comparison scope is selected.
+- WHEN a loose image, or an archive page without a comparison scope, has no similar partner,
+  THE SYSTEM SHALL show it as a one-file group (or a content group in fallback mode).
 - WHEN comparison is disabled for a group, THE SYSTEM SHALL leave its members at difference 0
   and show an empty Similarity column.
 - WHEN an image cannot be decoded, THE SYSTEM SHALL report an error and continue the scan.
@@ -25,25 +29,32 @@
 - WHEN archive scanning is enabled, THE SYSTEM SHALL scan the image members of `.zip`, `.jar`,
   `.cbz`, `.7z`, `.cb7`, `.rar` and `.cbr` files in the selected paths and ignore loose image
   files.
-- WHILE archive grouping is on and archive comparison is off, THE SYSTEM SHALL place every QR
-  page of one archive in exactly one group and order the groups by archive path.
-- WHEN within-archive comparison is on, THE SYSTEM SHALL split an archive group into visual
-  similarity subgroups inside that archive.
-- WHEN cross-archive comparison is on and archive grouping is off, THE SYSTEM SHALL allow
-  similar pages from different archives to share a group; while archive grouping is on, it
-  SHALL be ignored.
-- WHEN archive grouping is off and both comparisons are off, THE SYSTEM SHALL keep payload
-  groups without visual clustering.
+- WHEN path grouping is selected for an archive scan, THE SYSTEM SHALL place every QR page of
+  one archive in exactly one group and order the groups by archive path.
+- WHEN path grouping is selected for loose images, THE SYSTEM SHALL group images by their
+  parent directory and order groups by directory path.
+- WHEN within-archive comparison is selected in visual hash mode, THE SYSTEM SHALL split an
+  archive content group into visual similarity subgroups inside that archive.
+- WHEN cross-archive comparison is selected in visual hash mode, THE SYSTEM SHALL allow similar
+  pages from different archives to share a group; the two archive comparison scopes are mutually
+  exclusive.
+- WHEN visual hash mode is selected for archive scanning without a comparison scope, THE SYSTEM
+  SHALL fall back to QR content grouping and SHALL NOT calculate hashes.
+- WHEN grouping by QR content is selected, THE SYSTEM SHALL keep payload groups without visual
+  clustering.
 - WHEN page comparison is off, the Similarity column SHALL be empty for rows and group headers.
-- WHEN an archive group header is shown, THE SYSTEM SHALL show the archive file name and path in
-  the table columns and prefer the archive name in the grid header subtext; a group with
-  several QR content sets SHALL show their count instead of one payload.
+- WHEN a group header is shown, THE SYSTEM SHALL show the folder or archive name and path in the
+  table columns and prefer the name in the grid header subtext; a group with several QR content
+  sets SHALL show their count instead of one payload.
 - WHEN the user sorts QR results from a column header or the group sort control, THE SYSTEM
   SHALL reorder whole groups, keep each header directly before its rows and keep page order
   inside a group when sorting by page count. The in-place refresh after a removal SHALL replay
   the same group sort state.
-- WHEN old presets or saved sessions lack the new grouping keys, THE SYSTEM SHALL load the
-  defaults: group results by archive on, comparison within and across archives off.
+- WHEN old presets or saved sessions lack the new grouping mode or hash flag, THE SYSTEM SHALL
+  migrate archive grouping from the old grouping flags using the archive scan mode, load
+  `compute_hashes` off, and default a fresh preset's grouping mode to visual similarity.
+- WHEN perceptual hashes are calculated or skipped, THE SYSTEM SHALL use distinct loose-image
+  and archive cache file names so cache entries never mix hashed and unhashed results.
 - WHEN an archive is listed, THE SYSTEM SHALL filter its members to supported images, skip
   `__MACOSX` metadata and sort page names in natural order.
 - WHEN an image member is decoded, THE SYSTEM SHALL keep its archive path, member index, CRC32,
@@ -87,7 +98,8 @@
   in place (shifted member indexes, new archive metadata) and SHALL NOT start a scan.
 - WHEN the in-place refresh runs, THE SYSTEM SHALL patch the live result model by row identity,
   SHALL keep the decoded thumbnails and the focus of the surviving rows and SHALL keep the first
-  visible group at the same viewport position.
+  visible row at its viewport offset while it survives, otherwise moving to the nearest surviving
+  row before the viewport within the thumbnail-grid fallback window.
 - WHEN the user asks to show a QR result in the file manager, THE SYSTEM SHALL select the loose
   image, or the archive file for an archive member, and SHALL open the parent folder when the
   file is gone.
@@ -109,11 +121,16 @@
 | One loose image with `a` and one with `b`, identical hashes | Two groups, one file each |
 | One loose image with `a+b` and one with `b+a` | One group with two files |
 | One valid loose QR file and one broken PNG | One group; one error entry |
-| A `.cbz` with `pages/001.png` carrying a QR code | One group whose file shows the archive and member; the header shows `book.cbz` and the archive path |
-| Two `.cbz` archives each with QR pages | Two groups ordered by archive path, all pages of one archive in its group |
-| One `.cbz` with `pages/10.png` and `pages/2.png`, archive comparison off | One group with pages `2.png` then `10.png`; all differences 0; Similarity column empty |
-| The same `.cbz` with within-archive comparison on and dissimilar pages | Two groups inside that archive |
-| Identical pages in `a.cbz` and `b.cbz` | Two archive groups by default; one two-file group when archive grouping is off and cross-archive comparison is on |
+| A `.cbz` with `pages/001.png` carrying a QR code | One group whose file shows the archive and member; with path grouping the header shows `book.cbz` and the archive path |
+| Two `.cbz` archives each with QR pages, path grouping | Two groups ordered by archive path, all pages of one archive in its group |
+| Two `.cbz` archives with the same QR content, hash off | One content group with both pages; no hashes are calculated and Similarity is empty |
+| One `.cbz` with `pages/10.png` and `pages/2.png`, path grouping, comparison off | One group with pages `2.png` then `10.png`; all differences 0; Similarity column empty |
+| The same `.cbz` with visual hashes and within-archive comparison on, dissimilar pages | Two groups inside that archive |
+| Identical pages in `a.cbz` and `b.cbz`, path grouping | Two archive groups; with cross-archive comparison and hashes on, one two-file group |
+| Two loose images in one folder with different QR content, path grouping | One directory group with two files; a second folder forms another group |
+| Two loose images with the same QR content, hashes off | One content group with two files, no computed hashes and empty Similarity |
+| Visual hashes enabled with archive scan but no comparison scope | Falls back to content grouping without hashing |
+| Old preset with archive grouping on and no comparisons | Loads path grouping with hashing off |
 | Sort groups by total size descending | Whole groups move; the bigger group is first and each header stays directly before its rows |
 | Sort groups by page count | Groups reorder by page count and pages inside each group keep natural page order |
 | A loose QR image and a `.cbz` in the same folder | Archive mode returns only the archive member |
@@ -137,10 +154,11 @@
 - A group is never empty.
 - A one-file group is valid and visible.
 - The group order is deterministic for the same input.
-- Archive groups are ordered by archive path, and pages inside an archive group are in
-  natural page order.
+- Path groups are ordered by scope path, and pages inside an archive group are in natural page
+  order.
 - A group sort never separates a header from its member rows.
 - Archive mode never mixes loose files with archive members.
+- Hashing is off by default and never runs for content/path grouping.
 - A scan performs no write or delete on the archives.
 - A removal plan writes nothing.
 - The rewritten archive contains exactly the original entries minus the selected members, in the
